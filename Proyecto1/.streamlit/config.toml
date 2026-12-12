@@ -1,0 +1,24 @@
+# Configuracion de la interfaz. Se versiona para que la aplicacion se vea
+# igual en cualquier maquina donde se ejecute.
+
+[client]
+# Oculta el boton Deploy y el menu de desarrollo: no aportan nada en una
+# aplicacion local y distraen durante la revision.
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+# El paquete pesa unos 23 MB; el limite por defecto es 200 MB, pero se deja
+# explicito para que la carga por subida no falle en silencio.
+maxUploadSize = 300
+
+[theme]
+# Sin esta linea, declarar [theme] hace que Streamlit deje de seguir el modo
+# del sistema y caiga en claro.
+base = "dark"
+
+# Streamlit renderiza a 16 px por defecto. En monitores de alta resolucion
+# eso obliga al lector a acercarse para leer las tablas.
+baseFontSize = 22
