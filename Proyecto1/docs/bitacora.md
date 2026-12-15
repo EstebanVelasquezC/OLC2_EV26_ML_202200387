@@ -1013,3 +1013,256 @@ responder.
 
 Dos más que antes de la revisión: las de normalización de identidades. Y una
 más por la de advertencias, que es la que impide que D43 vuelva a pasar.
+
+---
+
+## 2026-12-15 · Fase 3 — Entrenamiento y experimentación
+
+Tres clasificadores sobre cuatro etapas acumulativas: 21 configuraciones
+evaluadas con validación cruzada agrupada de tres pliegues, registradas una por
+fila en `experimentos/registro.csv` con configuración, semilla, tiempo y las
+cinco métricas. Doce pruebas nuevas; la suite pasa a 131.
+
+### D46 — El modelo se mantiene fijo al comparar etapas; el ajuste va solo en E4
+
+**Decisión.** E1, E2 y E3 corren con la configuración base de cada familia. El
+recorrido de hiperparámetros ocurre únicamente en E4.
+
+**Por qué.** C.2 pide comparar cuatro etapas y además evaluar al menos tres
+configuraciones por modelo. Son dos exigencias distintas y mezclarlas arruina
+la primera: si al pasar de E2 a E3 cambiaran a la vez los datos y los
+hiperparámetros, la diferencia medida no sería atribuible a ninguna de las dos
+cosas. Las etapas mueven los datos con el modelo quieto; E4 es literalmente
+"ingeniería de características más ajuste", así que es donde corresponde mover
+los hiperparámetros.
+
+### D47 — La frontera entre lo determinista y lo ajustado
+
+Esta es la decisión de arquitectura que sostiene el criterio de fuga.
+
+`limpieza.py` y `caracteristicas.py` son deterministas: el resultado para un
+estado no depende de qué otros estados se hayan visto, así que pueden aplicarse
+al conjunto completo sin riesgo. Una mediana, una media o la lista de
+categorías conocidas son otra cosa: son **parámetros ajustados a partir de
+datos**, y C.1 exige que se ajusten "exclusivamente dentro del entrenamiento".
+
+Cumplir eso con disciplina manual es frágil. Aquí se cumple por construcción:
+todo parámetro ajustado vive dentro de un `Pipeline` de scikit-learn que recibe
+`fit` solo con el pliegue de entrenamiento y `transform` con lo demás. No hay
+forma de colar una estadística del conjunto equivocado sin reescribir la
+estructura.
+
+**Verificación con números, no con afirmaciones.**
+`test_el_imputador_se_ajusta_solo_con_entrenamiento` compara las medianas que
+el imputador aprendió contra las medianas reales del entrenamiento y contra las
+del conjunto completo, y exige además que al menos una difiera: si coincidieran
+todas, la prueba pasaría sin demostrar nada.
+
+### D48 — Ninguna técnica de remuestreo
+
+El desbalance (32.3% positivos) se trata con `class_weight`, que es un
+parámetro del modelo, no una modificación de los datos.
+
+**Por qué así.** C.1 prohíbe sobremuestrear validación y prueba. Cumplirlo con
+SMOTE o similar exigiría acordarse de aplicarlo solo de un lado en cada pliegue.
+Al no remuestrear en absoluto, la prohibición no admite siquiera la posibilidad
+de incumplirse.
+
+### D49 — Resultados: las cuatro etapas, F1 de validación cruzada
+
+| Modelo | E1 | E2 | E3 | E4 |
+| --- | --- | --- | --- | --- |
+| Árbol de decisión | 0.7063 | 0.7094 | 0.7130 | 0.7165 |
+| Regresión logística | 0.7181 | 0.7293 | 0.7293 | 0.7334 |
+| Random Forest | 0.7195 | 0.7247 | 0.7306 | **0.7447** |
+
+ROC-AUC, mismo orden: el Random Forest va de 0.8860 a 0.9033.
+
+**Base mayoritaria:** exactitud 0.6751, F1 0.0000, ROC-AUC 0.5. Predice siempre
+"no pierde vida": acierta en todos los negativos y no detecta ni un positivo.
+Su exactitud alta y engañosa es la razón de comparar por F1 y ROC-AUC sobre la
+clase positiva y no por exactitud.
+
+**Mejor configuración:** E4 · Random Forest · RF-grande (300 árboles,
+`max_depth=None`, `max_leaf_nodes=1024`, `class_weight="balanced_subsample"`),
+F1 0.7447 y ROC-AUC 0.9033 en validación cruzada; 0.7475 y 0.9078 sobre
+validación.
+
+**La mejora es monótona en los tres modelos.** Cada capa de trabajo aporta algo
+y ninguna empeora. Eso no estaba garantizado.
+
+### D50 — Lo que la selección de características aporta, y lo que no
+
+Es la comparación con y sin selección que exige B.3: E2 contra E3.
+
+| Modelo | E2 sin selección | E3 con selección | Diferencia |
+| --- | --- | --- | --- |
+| Árbol de decisión | 0.7094 | 0.7130 | +0.0036 |
+| Regresión logística | 0.7293 | 0.7293 | −0.0000 |
+| Random Forest | 0.7247 | 0.7306 | +0.0059 |
+
+**Lectura honesta: la selección no compra exactitud.** Las diferencias están
+dentro de la desviación entre pliegues (±0.007 a ±0.015), así que no se puede
+afirmar que mejore el rendimiento.
+
+Lo que sí compra es otra cosa, y es medible: las variables de entrada bajan de
+50 a 32, las columnas tras codificar de 100 a 59, y el ajuste del Random Forest
+de 11.1 s a 7.5 s. **Mismo rendimiento con poco más de la mitad de las
+variables.** Un modelo más chico es más fácil de defender, más rápido de
+reentrenar y exige menos campos en la interfaz de predicción, que es un
+requisito real de la fase 4.
+
+Ese es el argumento para conservar la selección, y no un aumento de métrica que
+los datos no respaldan.
+
+### D51 — La ponderación de clases mueve el umbral, no mejora la discriminación
+
+El hallazgo más útil de la experimentación, y no lo buscaba.
+
+| Configuración | F1 | ROC-AUC |
+| --- | --- | --- |
+| LR-base (`class_weight="balanced"`) | 0.7333 | 0.8941 |
+| LR-sin-peso (`class_weight=None`) | 0.7136 | **0.8940** |
+| RF-base (`balanced`) | 0.7327 | 0.8956 |
+| RF-sin-peso (`None`) | 0.7197 | **0.8989** |
+
+El ROC-AUC es prácticamente idéntico con y sin ponderación —en el Random Forest
+es incluso **mejor sin ella**—, mientras que el F1 cae casi dos puntos.
+
+**Interpretación.** El ROC-AUC mide qué tan bien el modelo *ordena* los estados
+por riesgo, y eso no cambia con la ponderación. El F1 se mide en un punto de
+corte fijo, 0.5. Lo que hace `class_weight` es desplazar las probabilidades
+para que ese corte caiga en mejor lugar; no enseña al modelo a distinguir mejor.
+
+**Consecuencia para la fase 4.** Si lo que la ponderación hace es mover el
+umbral, entonces elegir el umbral explícitamente sobre validación —que es lo que
+C.3 pide— debería lograr lo mismo o más, y además deja la decisión a la vista en
+vez de escondida en un hiperparámetro. Es exactamente el trabajo que sigue.
+
+### D52 — Evidencia cuantitativa de que la limpieza sirvió
+
+Un número que no esperaba y que vale como prueba directa: las columnas tras
+codificar bajan de **138 en E1 a 100 en E2**, con el mismo conjunto de
+variables de entrada.
+
+Son 38 columnas espurias que existían solo porque `"nomral"` y `"normal"` eran
+categorías distintas, y `"Sí"`/`"No"` convivían con `0`/`1`. La limpieza las
+colapsa. No es una métrica de rendimiento: es la constatación medible de que el
+trabajo de la fase 2 corrigió lo que decía corregir.
+
+### Lo que no funcionó, dicho completo
+
+- `AD-poco-profundo` (profundidad 6, 32 hojas): F1 0.6966, el peor árbol. Le
+  falta capacidad.
+- `AD-profundo` (sin límite de profundidad, 512 hojas): F1 0.7125 pero el peor
+  ROC-AUC de los árboles, 0.8629. Más capacidad y peor ordenamiento: sobreajuste
+  de libro.
+- `AD-hojas-grandes` (sin ponderación): F1 0.6823, el más bajo de las 21
+  configuraciones.
+- `LR-base` tarda 80.9 s en ajustar y `LR-C-0.01` solo 10.4 s con F1
+  equivalente. Menos regularización hace converger a `saga` mucho más despacio
+  sin ganar nada.
+
+### Estado de las pruebas
+
+```
+131 passed
+  ... (las 119 anteriores)
+  tests/test_experimentos.py  12  fuga, particiones constantes, base y reproducibilidad
+```
+
+---
+
+## 2026-12-15 · Auditoría de cumplimiento tras la fase 3
+
+Repaso completo contra el enunciado con verificaciones ejecutadas, no de
+memoria. Dos hallazgos que valen la pena y un entregable que faltaba reportar
+como pendiente.
+
+### D53 — `dist_min_registrada` no es información futura
+
+**Por qué lo revisé.** Es la variable provista con más señal (d = 1.177) y el
+diccionario la describe como "distancia BFS **registrada** al fantasma más
+cercano". Esa palabra admite dos lecturas: la distancia en el instante t, o el
+mínimo acumulado a lo largo de la partida. La segunda sería información futura
+y descalificaría el modelo entero.
+
+**Cómo lo resolví: dos comprobaciones independientes.**
+
+1. Coincide exactamente con nuestro `bfs_min`, calculado desde cero con el
+   laberinto, en el **95.67%** de los 135,348 estados comparables.
+2. No es monótona no creciente en **ninguna** de las 1,530 partidas. Un mínimo
+   acumulado tendría que serlo por definición.
+
+**Conclusión:** es la distancia instantánea en t, observable. No hay fuga.
+
+Que nuestro BFS independiente la reproduzca en el 95.67% de los casos es además
+una validación cruzada de la implementación del BFS: dos cálculos hechos por
+caminos distintos coinciden.
+
+### D54 — Las dos distancias son complementarias, no redundantes
+
+Al revisar el 4.33% de discrepancias apareció esto:
+
+| | Discrepan | Coinciden |
+| --- | --- | --- |
+| Con alguna coordenada de fantasma ausente | 47.6% | 6.3% |
+
+Casi la mitad de las discrepancias se explican porque a nuestro cálculo le
+falta una coordenada corrompida en el origen. Y la cobertura es asimétrica:
+
+- Estados donde `dist_min_registrada` existe y nuestro `bfs_min` no: **2,886**
+- Al revés: **0**
+
+Es decir, la variable provista rellena huecos que nuestro cálculo tiene, y
+nunca al contrario. La selección había conservado ambas por su señal medida;
+ahora hay además una razón estructural para conservarlas: una cubre lo que la
+otra pierde por corrupción de coordenadas.
+
+### D55 — Un falso positivo en mi propia verificación
+
+El script de auditoría daba "modelo persistido: OK" porque comprobaba que la
+carpeta `artefactos/` no estuviera vacía, y contiene un `.gitkeep`. No hay
+ningún modelo persistido todavía.
+
+Lo anoto porque es el mismo error de forma que D43: una comprobación que afirma
+más de lo que mide. Una verificación que puede pasar sin que la propiedad se
+cumpla no es una verificación.
+
+### Resultado de la auditoría
+
+Verificado por ejecución:
+
+| Requisito | Evidencia |
+| --- | --- |
+| Copia intacta de las entradas | Los 6 SHA-256 recalculados coinciden con el manual |
+| Sin APIs externas ni servicios de pago | Ningún import de red en `src/`, `app/` ni `ejecutar.py` |
+| Sin modelos preentrenados ni reglas codificadas | Los tres clasificadores son de scikit-learn ajustados con los datos del proyecto |
+| 1,530 partidas y 138,234 estados | Coinciden con lo declarado |
+| Sin multiplicar observaciones | Una fila por `(partida_id, turno)`, sin duplicados |
+| Trazabilidad | `partida_id` y `turno` conservados en las tres etapas en disco |
+| Campos finales excluidos | Ausentes en integrado, limpio y con características |
+| Etiqueta no modificada | Distribución idéntica al crudo: 93,594 / 44,640 |
+| Ninguna partida en dos conjuntos | 1,530 identificadores únicos en la asignación |
+| Tamaños reales | 96,599 / 20,811 / 20,824 (69.88 / 15.05 / 15.06%) |
+| Variables suministrables por la interfaz | Las 48 conservadas pasan la verificación |
+| Cinco mapas de 15×13 | Confirmado |
+
+### Pendiente, con su punto de la rúbrica
+
+| Falta | Criterio |
+| --- | --- |
+| Matriz de confusión y distribución de clases en la aplicación | Evaluación (2) |
+| Umbral de decisión justificado sobre validación | Evaluación (2) |
+| Análisis de errores por mapa o estrategia, y limitaciones | Evaluación (2) |
+| Prueba interna sin reajuste | Generalización y fuga (1) |
+| Vista Entrenamiento: C.1 pide **mostrar** configuración, semilla, tiempo y resultados, y hoy eso vive solo en CSV y Markdown | Interfaz (1) |
+| Vista Evaluación | Interfaz (1) |
+| Vista Predicción con el laberinto interactivo | Interfaz (2) |
+| Modelo persistido con transformaciones, orden de variables, umbral y metadatos | Persistencia (1) |
+| Manual de usuario con capturas | Documentación (1) |
+| Exportación CSV y PDF de evaluación | Exportación (1) |
+| Release v1.0.0 | Entrega |
+
+Lo administrativo ya está: repositorio privado con el nombre pedido, carpeta
+`Proyecto1` y el auxiliar agregado como colaborador.

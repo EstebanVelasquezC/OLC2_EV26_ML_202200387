@@ -82,6 +82,22 @@ entrenamiento, validación y prueba por partida completa.
 | `reportes/fase2_caracteristicas.md` | Manhattan frente a BFS y representación de ausencias |
 | `reportes/fase2_seleccion.md` | Decisión y motivo para cada variable |
 
+```bash
+python ejecutar.py fase3
+```
+
+Entrena los tres clasificadores sobre las cuatro etapas experimentales con
+validación cruzada agrupada por partida. **Toma entre 15 y 20 minutos**: son 21
+configuraciones, cada una ajustada tres veces para la validación cruzada más una
+vez sobre el entrenamiento completo.
+
+| Salida | Contenido |
+| --- | --- |
+| `experimentos/registro.csv` | Una fila por configuración: parámetros, semilla, tiempo y las cinco métricas |
+| `experimentos/notas_etapas.json` | Descripción de cada etapa y la base mayoritaria |
+| `reportes/fase3_experimentos.md` | Las cuatro etapas, la base mayoritaria y el detalle de las 21 configuraciones |
+| `reportes/fase3_etapas.csv` | Los tres modelos por las cuatro etapas |
+
 ## Interfaz
 
 ```bash
@@ -123,6 +139,7 @@ python -m pytest tests/ -q
 | `tests/test_eda.py` | Estadísticas del EDA y renderizado de la vista Exploración |
 | `tests/test_caracteristicas.py` | Distancias, ausencias y consistencia entrenamiento/inferencia |
 | `tests/test_seleccion.py` | Fuga, suministrabilidad desde la interfaz y evidencia cuantitativa |
+| `tests/test_experimentos.py` | Ajuste sin fuga, particiones constantes, base mayoritaria y reproducibilidad |
 
 ## Estructura
 
@@ -137,6 +154,9 @@ src/laberinto.py      celdas transitables, Manhattan y BFS precomputado
 src/eda.py            estadísticas del análisis exploratorio
 src/caracteristicas.py  Manhattan, BFS y señales de riesgo
 src/seleccion.py      selección con evidencia cuantitativa
+src/preprocesamiento.py  imputación, escalado y codificación ajustables
+src/modelos.py        los tres clasificadores y sus configuraciones
+src/experimentos.py   las cuatro etapas y el registro de resultados
 src/reportes.py       reportes en Markdown y CSV
 app/main.py           interfaz Streamlit y navegación entre vistas
 app/estado.py         carga cacheada compartida por las vistas
@@ -154,6 +174,7 @@ docs/manual_tecnico.md  el porqué de cada decisión, organizado por criterio de
 | --- | --- |
 | 1 · Carga, auditoría, integración y vista Datos | completa |
 | 2 · Limpieza, EDA, características y particiones | completa |
+| 3 · Entrenamiento y las cuatro etapas | completa |
 | 3 · Entrenamiento y ajuste de los tres modelos | pendiente |
 | 4 · Evaluación, interfaz y persistencia | pendiente |
 | 5 · Pruebas, documentación y Release | pendiente |

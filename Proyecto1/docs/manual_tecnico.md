@@ -34,11 +34,11 @@ que atraviesa todo el diseño.
 | Integración de fuentes | 4 | Completo |
 | Limpieza y validación | 6 | Completo: detección, tratamiento justificado y reporte antes/después |
 | EDA | 4 | Completo: estadísticas y calidad por fuente, gráficas e interpretación en la vista Exploración |
-| Selección de características | 4 | Criterio y evidencia cuantitativa completos; la comparación de modelos con y sin selección es la etapa E3 de la fase 3 |
+| Selección de características | 4 | Completo: criterio, evidencia cuantitativa y comparación con y sin selección (E2 contra E3) |
 | Ingeniería de características | 5 | Completo: Manhattan y BFS comparados, seis variables nuevas, consistencia verificada |
-| Entrenamiento de modelos | 5 | Pendiente |
-| Evaluación e hiperparámetros | 6 | Pendiente |
-| Generalización y fuga | 4 | Particiones agrupadas (1) y exclusión de datos futuros (1); pipeline y prueba sin reajuste pendientes |
+| Entrenamiento de modelos | 5 | Completo: tres clasificadores, 21 configuraciones registradas con semilla y tiempo |
+| Evaluación e hiperparámetros | 6 | Cinco métricas, validación cruzada agrupada y las cuatro etapas; faltan matriz de confusión, umbral y análisis de errores |
+| Generalización y fuga | 4 | Particiones agrupadas, transformaciones sin fuga verificadas y exclusión de datos futuros; falta la prueba interna sin reajuste |
 | Interfaz gráfica | 4 | Vistas Datos y Exploración operativas; faltan tres |
 | Persistencia y documentación | 3 | README y este manual; falta el modelo persistido y el manual de usuario |
 
@@ -577,6 +577,142 @@ la fase 3 como las etapas experimentales E2 contra E3.
 
 ---
 
+## 5E. Entrenamiento y experimentación
+
+### 5E.1 La frontera entre lo determinista y lo ajustado
+
+Es la decisión de arquitectura que sostiene el criterio de fuga de esta fase.
+
+`limpieza.py` y `caracteristicas.py` son deterministas: el resultado para un
+estado no depende de qué otros estados se hayan visto, así que pueden aplicarse
+al conjunto completo. Una mediana, una media o la lista de categorías conocidas
+son otra cosa: son parámetros ajustados a partir de datos, y C.1 exige que se
+ajusten exclusivamente dentro del entrenamiento.
+
+`src/preprocesamiento.py` encierra todos esos parámetros en un `Pipeline` de
+scikit-learn que recibe `fit` solo con el pliegue de entrenamiento. No es una
+convención que haya que recordar: es la única forma en que el código puede
+ejecutarse. `test_el_imputador_se_ajusta_solo_con_entrenamiento` lo comprueba
+contra las medianas reales de ambos conjuntos, y exige que al menos una difiera
+para que la prueba discrimine de verdad.
+
+Dos detalles del preprocesamiento que vale la pena justificar:
+
+- `add_indicator=True` agrega una bandera por columna numérica con faltantes.
+  En `bfs_min_no_vulnerable` el nulo significa "ningún fantasma amenazante
+  localizado" y en `bfs_blinky` significa "no se conoce la coordenada". Imputar
+  la mediana sin más borraría esa diferencia.
+- `handle_unknown="ignore"` en la codificación es obligatorio: en inferencia
+  puede llegar una categoría que el entrenamiento no vio, y la alternativa
+  sería reventar en lugar de predecir.
+
+No se aplica ninguna técnica de remuestreo. El desbalance se trata con
+`class_weight`, que es un parámetro del modelo y no una modificación de los
+datos, de modo que la prohibición de sobremuestrear validación y prueba no
+admite siquiera la posibilidad de incumplirse.
+
+### 5E.2 Las cuatro etapas y por qué el modelo se mantiene fijo
+
+C.2 pide dos cosas distintas: comparar cuatro etapas y evaluar al menos tres
+configuraciones por modelo. Mezclarlas arruina la primera. Si al pasar de una
+etapa a otra cambiaran a la vez los datos y los hiperparámetros, la diferencia
+medida no sería atribuible a ninguna de las dos. Por eso E1, E2 y E3 corren con
+la configuración base de cada familia, y el recorrido de hiperparámetros ocurre
+en E4, que es literalmente "ingeniería de características más ajuste".
+
+Las cuatro etapas leen el mismo `data/processed/particiones.parquet` congelado
+en la fase 2; no se vuelve a repartir en ningún momento. El reparto se decidió
+por partida completa y estratificando por la tasa de positivos de cada partida,
+que depende solo de la etiqueta: es independiente de la limpieza, y por eso la
+misma asignación vale para E1, que trabaja con datos sin limpiar.
+`test_las_cuatro_etapas_comparten_el_mismo_reparto` lo verifica partida por
+partida.
+
+### 5E.3 Resultados (F1 de validación cruzada, tres pliegues agrupados)
+
+| Modelo | E1 | E2 | E3 | E4 |
+| --- | --- | --- | --- | --- |
+| Árbol de decisión | 0.7063 | 0.7094 | 0.7130 | 0.7165 |
+| Regresión logística | 0.7181 | 0.7293 | 0.7293 | 0.7334 |
+| Random Forest | 0.7195 | 0.7247 | 0.7306 | **0.7447** |
+
+Base mayoritaria: exactitud 0.6751, F1 0.0000, ROC-AUC 0.5.
+
+Mejor configuración: E4 · Random Forest · RF-grande, F1 0.7447 y ROC-AUC 0.9033
+en validación cruzada. La mejora es monótona en los tres modelos.
+
+### 5E.4 Qué aporta la selección de características (B.3)
+
+| Modelo | E2 sin selección | E3 con selección | Diferencia |
+| --- | --- | --- | --- |
+| Árbol de decisión | 0.7094 | 0.7130 | +0.0036 |
+| Regresión logística | 0.7293 | 0.7293 | −0.0000 |
+| Random Forest | 0.7247 | 0.7306 | +0.0059 |
+
+Las diferencias caen dentro de la desviación entre pliegues (±0.007 a ±0.015),
+así que **no se puede afirmar que la selección mejore el rendimiento**. Lo que
+sí hace, y es medible: las variables bajan de 50 a 32, las columnas tras
+codificar de 100 a 59, y el ajuste del Random Forest de 11.1 s a 7.5 s. Mismo
+rendimiento con poco más de la mitad de las variables. Ese es el argumento para
+conservarla, y no una mejora de métrica que los datos no respaldan.
+
+### 5E.5 La ponderación de clases mueve el umbral, no mejora la discriminación
+
+| Configuración | F1 | ROC-AUC |
+| --- | --- | --- |
+| LR-base (`balanced`) | 0.7333 | 0.8941 |
+| LR-sin-peso (`None`) | 0.7136 | 0.8940 |
+| RF-base (`balanced`) | 0.7327 | 0.8956 |
+| RF-sin-peso (`None`) | 0.7197 | 0.8989 |
+
+El ROC-AUC es casi idéntico con y sin ponderación —en el Random Forest es mejor
+sin ella— mientras el F1 cae casi dos puntos. El ROC-AUC mide qué tan bien el
+modelo ordena los estados por riesgo, y eso no cambia; el F1 se mide en un corte
+fijo de 0.5, y lo que `class_weight` hace es desplazar las probabilidades para
+que ese corte caiga en mejor lugar.
+
+La consecuencia es directa para la elección del umbral sobre validación que
+pide C.3: si la ponderación solo mueve el corte, elegir el corte
+explícitamente debería lograr lo mismo o más, con la decisión a la vista en
+lugar de escondida en un hiperparámetro.
+
+### 5E.6 Evidencia de que la limpieza sirvió
+
+Las columnas tras codificar bajan de 138 en E1 a 100 en E2 con el mismo
+conjunto de variables de entrada. Son 38 columnas que existían solo porque
+`"nomral"` y `"normal"` eran categorías distintas y `"Sí"`/`"No"` convivían con
+`0`/`1`. No es una métrica de rendimiento: es la constatación medible de que la
+limpieza corrigió lo que decía corregir.
+
+---
+
+## 5F. Verificación de que `dist_min_registrada` es observable
+
+Es la variable provista con más señal (d = 1.177) y el diccionario la describe
+como "distancia BFS **registrada** al fantasma más cercano". Esa palabra admite
+dos lecturas: la distancia en el instante t, o el mínimo acumulado a lo largo de
+la partida. La segunda sería información futura y descalificaría el modelo.
+
+Se resolvió con dos comprobaciones independientes:
+
+1. Coincide exactamente con `bfs_min`, calculado desde cero a partir del
+   laberinto, en el 95.67% de los 135,348 estados comparables.
+2. No es monótona no creciente en ninguna de las 1,530 partidas, y un mínimo
+   acumulado tendría que serlo por definición.
+
+Es la distancia instantánea en t. No hay fuga. Como subproducto, que un BFS
+independiente la reproduzca en el 95.67% de los casos valida la implementación
+del BFS por un segundo camino.
+
+El 4.33% de discrepancias tiene explicación y consecuencia práctica: el 47.6% de
+ellas ocurre en estados con alguna coordenada de fantasma ausente, contra un
+6.3% entre las que coinciden. La cobertura además es asimétrica — hay 2,886
+estados donde la variable provista existe y el cálculo propio no, y ninguno al
+revés. Las dos distancias no son redundantes: una cubre lo que la otra pierde
+por corrupción de coordenadas, y por eso se conservan ambas.
+
+---
+
 ## 6. Prevención de fuga de información
 
 ### 6.1 Campos excluidos del dataset
@@ -671,7 +807,7 @@ una de las pendientes.
 
 ## 8. Verificación automatizada
 
-119 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
+131 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
 describa sin evidencia ejecutable, de modo que las afirmaciones de este manual
 están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 
@@ -688,6 +824,7 @@ están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 | `test_eda.py` | 14 | Estadísticas del EDA y renderizado de la vista Exploración |
 | `test_caracteristicas.py` | 14 | Distancias, representación de ausencias y consistencia entrenamiento/inferencia |
 | `test_seleccion.py` | 11 | Fuga, suministrabilidad desde la interfaz y evidencia cuantitativa |
+| `test_experimentos.py` | 12 | Ajuste sin fuga, particiones constantes, base mayoritaria y reproducibilidad |
 
 Las tres pruebas que respaldan los puntos más disputables de la rúbrica son
 `test_la_integracion_no_multiplica_observaciones`,
@@ -735,7 +872,7 @@ python -m venv .venv
 pip install -r requirements.txt
 python ejecutar.py fase1      # carga, auditoría e integración (~8 s)
 python ejecutar.py fase2      # limpieza, reporte antes/después y particiones (~4 s)
-python -m pytest tests/ -q    # 119 pruebas
+python -m pytest tests/ -q    # 131 pruebas
 streamlit run app/main.py     # interfaz
 ```
 

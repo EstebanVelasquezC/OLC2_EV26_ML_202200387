@@ -356,3 +356,120 @@ def escribir(auditoria: dict, integracion, dir_reportes: str | Path) -> dict:
     salidas["csv_columnas"] = d / "fase1_auditoria_columnas.csv"
 
     return salidas
+
+
+# --------------------------------------------------------------------------
+# Fase 3: entrenamiento y experimentacion
+# --------------------------------------------------------------------------
+_NOMBRES_MODELO = {"regresion_logistica": "Regresión logística",
+                   "arbol_decision": "Árbol de decisión",
+                   "random_forest": "Random Forest"}
+
+
+def tabla_etapas(registro: pd.DataFrame) -> pd.DataFrame:
+    """La tabla que pide C.3: los tres modelos por las cuatro etapas.
+
+    En E4 hay varias configuraciones por modelo; se toma la mejor por F1 de
+    validacion cruzada, que es la que representa a la etapa, y el detalle
+    completo queda en la tabla de configuraciones.
+    """
+    mejor = (registro.sort_values("cv_f1", ascending=False)
+             .groupby(["etapa", "modelo"], as_index=False).first())
+    tabla = mejor.pivot(index="modelo", columns="etapa", values="cv_f1")
+    tabla.index = [_NOMBRES_MODELO.get(i, i) for i in tabla.index]
+    return tabla.reset_index().rename(columns={"index": "modelo"})
+
+
+def reporte_experimentos_markdown(registro: pd.DataFrame, notas: dict,
+                                  piso: dict) -> str:
+    L = []
+    A = L.append
+    A("# Fase 3 — Entrenamiento y experimentación")
+    A("")
+    A("Tres clasificadores sobre cuatro etapas acumulativas, con el mismo "
+      "reparto por partida completa congelado en la fase 2 y validación "
+      "cruzada agrupada de tres pliegues. El conjunto de prueba no se toca "
+      "aquí: queda reservado para el informe final, como pide C.1.")
+    A("")
+
+    A("## Las cuatro etapas")
+    A("")
+    for nombre in sorted(notas):
+        n = notas[nombre]
+        A(f"**{nombre} — {n['descripcion']}** · {n['variables']} variables de "
+          f"entrada")
+        for nota in n["notas"]:
+            A("")
+            A(f"> {nota}")
+        A("")
+
+    A("## Clasificador base: clase mayoritaria")
+    A("")
+    A(f"Predice siempre la clase {piso['clase_predicha']} (no pierde vida).")
+    A("")
+    A(_md_tabla(pd.DataFrame([{
+        "exactitud": round(piso["exactitud"], 4),
+        "precision": round(piso["precision"], 4),
+        "sensibilidad": round(piso["sensibilidad"], 4),
+        "F1": round(piso["f1"], 4),
+        "ROC-AUC": round(piso["roc_auc"], 4)}])))
+    A("")
+    A("Su exactitud es alta y engañosa: acierta en todos los negativos y no "
+      "detecta ni un solo positivo. Por eso el criterio de comparación es F1 "
+      "y ROC-AUC sobre la clase positiva, no la exactitud.")
+    A("")
+
+    A("## Resultados por etapa (F1 de validación cruzada)")
+    A("")
+    t = tabla_etapas(registro).copy()
+    for c in t.columns[1:]:
+        t[c] = t[c].round(4)
+    A(_md_tabla(t))
+    A("")
+
+    A("## Detalle de todas las configuraciones")
+    A("")
+    det = registro[["etapa", "modelo", "configuracion", "parametros",
+                    "variables_entrada", "columnas_tras_preprocesar",
+                    "cv_f1", "cv_f1_desv", "cv_roc_auc", "val_f1",
+                    "val_roc_auc", "segundos_ajuste_final"]].copy()
+    det["modelo"] = det["modelo"].map(lambda m: _NOMBRES_MODELO.get(m, m))
+    for c in ("cv_f1", "cv_f1_desv", "cv_roc_auc", "val_f1", "val_roc_auc"):
+        det[c] = det[c].round(4)
+    det = det.rename(columns={"variables_entrada": "variables",
+                              "columnas_tras_preprocesar": "columnas",
+                              "segundos_ajuste_final": "segundos"})
+    A(_md_tabla(det))
+    A("")
+    A(f"Semilla: {int(registro['semilla'].iloc[0])}. "
+      f"Pliegues: {int(registro['pliegues'].iloc[0])}. "
+      f"Tiempo total de ajuste registrado: "
+      f"{registro['segundos_validacion_cruzada'].sum():.0f} s en validación "
+      f"cruzada y {registro['segundos_ajuste_final'].sum():.0f} s en los "
+      f"ajustes finales.")
+    A("")
+    A("El registro completo, con las cinco métricas por configuración y la "
+      "desviación entre pliegues, está en `experimentos/registro.csv`.")
+    return "\n".join(L)
+
+
+def escribir_experimentos(registro: pd.DataFrame, notas: dict, piso: dict,
+                          dir_reportes: str | Path,
+                          dir_experimentos: str | Path) -> dict:
+    d = Path(dir_reportes)
+    d.mkdir(parents=True, exist_ok=True)
+    e = Path(dir_experimentos)
+    e.mkdir(parents=True, exist_ok=True)
+
+    salidas = {}
+    (d / "fase3_experimentos.md").write_text(
+        reporte_experimentos_markdown(registro, notas, piso), encoding="utf-8")
+    salidas["markdown"] = d / "fase3_experimentos.md"
+
+    registro.to_csv(e / "registro.csv", index=False, encoding="utf-8")
+    salidas["registro_csv"] = e / "registro.csv"
+
+    tabla_etapas(registro).to_csv(d / "fase3_etapas.csv", index=False,
+                                  encoding="utf-8")
+    salidas["etapas_csv"] = d / "fase3_etapas.csv"
+    return salidas

@@ -2,6 +2,8 @@
 
 Uso:
     python ejecutar.py fase1     carga, auditoria e integracion
+    python ejecutar.py fase2     limpieza, particiones, EDA y caracteristicas
+    python ejecutar.py fase3     entrenamiento y las cuatro etapas
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from src import auditoria as aud          # noqa: E402
 from src import carga, laberinto, limpieza, particiones, reportes  # noqa: E402
 from src import caracteristicas, seleccion  # noqa: E402
 from src import integracion  # noqa: E402
+from src import experimentos, modelos  # noqa: E402
 
 
 def cargar_config(ruta: Path) -> dict:
@@ -172,14 +175,60 @@ def fase2(cfg: dict) -> int:
     return 0
 
 
+def fase3(cfg: dict) -> int:
+    """Entrena los tres clasificadores sobre las cuatro etapas.
+
+    C.1 pide mostrar configuracion, semilla, tiempo de entrenamiento y
+    resultados: todo eso queda en experimentos/registro.csv, una fila por
+    configuracion evaluada.
+    """
+    t0 = time.perf_counter()
+    rutas = cfg["rutas"]
+    semilla = int(cfg["semilla"])
+    pliegues = int(cfg["validacion_cruzada"]["pliegues"])
+
+    print(f"[1/3] Preparando las cuatro etapas (semilla {semilla})...")
+    print(f"      validacion cruzada agrupada por "
+          f"{cfg['validacion_cruzada']['agrupar_por']}, {pliegues} pliegues")
+
+    hechas = {"n": 0}
+    total = (3 * 3) + sum(len(f.configuraciones) for f in modelos.FAMILIAS)
+
+    def progreso(etapa, familia, configuracion):
+        hechas["n"] += 1
+        print(f"      [{hechas['n']:2d}/{total}] {etapa} · {familia} · "
+              f"{configuracion}", flush=True)
+
+    print("[2/3] Entrenando y validando...")
+    registro, notas, piso = experimentos.correr(
+        semilla=semilla, pliegues=pliegues, progreso=progreso)
+
+    print("[3/3] Escribiendo el registro y el reporte...")
+    salidas = reportes.escribir_experimentos(
+        registro, notas, piso, RAIZ / rutas["reportes"],
+        RAIZ / rutas["experimentos"])
+    for k, v in salidas.items():
+        print(f"      {k}: {Path(v).relative_to(RAIZ)}")
+
+    mejor = registro.sort_values("cv_f1", ascending=False).iloc[0]
+    print(f"\n      mejor por F1 de validacion cruzada: {mejor['etapa']} · "
+          f"{mejor['modelo']} · {mejor['configuracion']} "
+          f"(F1 {mejor['cv_f1']:.4f}, ROC-AUC {mejor['cv_roc_auc']:.4f})")
+    print(f"      base mayoritaria: F1 {piso['f1']:.4f}, "
+          f"exactitud {piso['exactitud']:.4f}")
+
+    print(f"\nFase 3 completada en {time.perf_counter() - t0:.1f} s")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="GhostPredict - OLC2 Proyecto 1")
-    ap.add_argument("etapa", choices=["fase1", "fase2"])
+    ap.add_argument("etapa", choices=["fase1", "fase2", "fase3"])
     ap.add_argument("--config", default="config/config.yaml")
     args = ap.parse_args()
 
     cfg = cargar_config(RAIZ / args.config)
-    return {"fase1": fase1, "fase2": fase2}[args.etapa](cfg)
+    return {"fase1": fase1, "fase2": fase2, "fase3": fase3}[args.etapa](cfg)
 
 
 if __name__ == "__main__":

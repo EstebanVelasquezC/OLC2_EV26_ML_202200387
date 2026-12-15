@@ -1,0 +1,40 @@
+{
+  "etapas": {
+    "E1": {
+      "descripcion": "preprocesamiento basico valido sobre el dataset integrado, sin limpieza",
+      "variables": 49,
+      "notas": [
+        "Las columnas llegan como texto; el paso `ANumero` convierte lo que parsea y deja nulo lo demas. Los formatos mixtos ('5 turnos') y las categorias mal escritas ('nomral') se pierden o se duplican: eso es precisamente lo que mide la comparacion con E2."
+      ]
+    },
+    "E2": {
+      "descripcion": "limpieza ampliada y reconstruccion por identidad",
+      "variables": 50,
+      "notas": [
+        "53,678 categorias normalizadas, 6,495 numeros recuperados de formatos mixtos, 5,529 booleanos textuales, 16,932 valores imposibles marcados como faltantes y 6,771 reconstruidos por identidad aritmetica."
+      ]
+    },
+    "E3": {
+      "descripcion": "seleccion de caracteristicas sobre las columnas limpias",
+      "variables": 32,
+      "notas": [
+        "32 variables conservadas de 52; criterio ajustado solo con entrenamiento."
+      ]
+    },
+    "E4": {
+      "descripcion": "ingenieria de caracteristicas (Manhattan, BFS y derivadas) mas ajuste",
+      "variables": 48,
+      "notas": [
+        "16 variables construidas; 48 conservadas de 68."
+      ]
+    }
+  },
+  "base_mayoritaria": {
+    "clase_predicha": 0,
+    "exactitud": 0.6751237326413916,
+    "precision": 0.0,
+    "sensibilidad": 0.0,
+    "f1": 0.0,
+    "roc_auc": 0.5
+  }
+}
