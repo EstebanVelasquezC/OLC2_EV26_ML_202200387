@@ -208,6 +208,42 @@ def reporte_limpieza_markdown(rep) -> str:
     return "\n".join(p) + "\n"
 
 
+def reporte_particion_markdown(rep) -> str:
+    p = ["# Particiones - Fase 2",
+         "",
+         "Generado por `python ejecutar.py fase2`. El reparto se congela en "
+         "disco y no se recalcula.",
+         "",
+         f"- Semilla: `{rep.semilla}`",
+         f"- Proporciones solicitadas: "
+         + ", ".join(f"{k} {v:.0%}" for k, v in rep.proporciones.items()),
+         f"- Partidas en mas de un conjunto: **{rep.solapamientos}**",
+         "",
+         "## Reparto obtenido",
+         "",
+         _md_tabla(rep.resumen),
+         "Las proporciones de estados no son exactamente 70/15/15 porque el "
+         "reparto es por partida completa y las partidas tienen distinta "
+         "cantidad de estados (de 32 a 180).",
+         "",
+         "## Criterios",
+         ""]
+    p += [f"- {n}" for n in rep.notas]
+    return "\n".join(p) + "\n"
+
+
+def escribir_particion(rep, asignacion, dir_reportes: str | Path) -> dict:
+    d = Path(dir_reportes)
+    d.mkdir(parents=True, exist_ok=True)
+    salidas = {}
+    (d / "fase2_particiones.md").write_text(reporte_particion_markdown(rep),
+                                            encoding="utf-8")
+    salidas["markdown"] = d / "fase2_particiones.md"
+    rep.resumen.to_csv(d / "fase2_particiones.csv", index=False, encoding="utf-8")
+    salidas["csv"] = d / "fase2_particiones.csv"
+    return salidas
+
+
 def escribir_limpieza(rep, dir_reportes: str | Path) -> dict:
     d = Path(dir_reportes)
     d.mkdir(parents=True, exist_ok=True)

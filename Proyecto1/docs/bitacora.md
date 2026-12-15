@@ -510,5 +510,240 @@ lo deja probado.
 
 ### Siguiente
 
-Particiones 70/15/15 por partida completa, con semilla fija, congeladas para
-que las cuatro etapas experimentales se comparen sobre las mismas particiones.
+Particiones 70/15/15 por partida completa.
+
+---
+
+## 2026-12-14 · Fase 2 — Particiones por partida completa
+
+### Qué se hizo
+
+`src/particiones.py`, el reparto congelado en disco y la validación cruzada
+agrupada. Nueve pruebas nuevas; la suite pasa a 64.
+
+### D28 — El reparto es por partida completa, nunca por filas
+
+**Decisión.** La unidad que se reparte es la partida, no el estado.
+
+**Por qué.** Los estados de una misma partida son consecutivos y se parecen
+muchísimo entre sí: el turno 41 y el 42 difieren en una posición. Si unos
+cayeran en entrenamiento y otros en prueba, el modelo se estaría evaluando
+sobre situaciones que prácticamente ya vio, y la métrica saldría optimista sin
+que nada lo delate. El enunciado lo exige y la rúbrica le asigna un punto
+propio.
+
+`test_ninguna_partida_aparece_en_dos_conjuntos` recorre las 1,530 partidas y
+verifica que cada una esté en un solo conjunto.
+
+### D29 — Estratificar por el decil de tasa de positivos de cada partida
+
+**Problema medido.** La tasa de positivos varía mucho de una partida a otra:
+media 0.376 con desviación 0.146. Con un reparto puramente aleatorio por
+partida, la prueba quedaba en 0.3154 frente a 0.3243 en entrenamiento —casi un
+punto porcentual— y el valor exacto cambiaba con la semilla. Lo comprobé con
+tres semillas antes de decidir.
+
+**Decisión.** Se estratifica por el decil de tasa de positivos de la partida.
+
+**Por qué no es fuga.** La estratificación usa una propiedad **agregada de la
+partida**, que es exactamente la unidad que se reparte; no mira ningún estado
+individual ni mueve estados entre conjuntos. Es el mismo principio que usa
+`StratifiedKFold` cuando estratifica por clase.
+
+**Resultado.** La diferencia máxima entre conjuntos baja de 0.009 a **0.0025**.
+
+| Conjunto | Partidas | Estados | % | Tasa positiva |
+| --- | --- | --- | --- | --- |
+| entrenamiento | 1,070 | 96,599 | 69.88 | 0.3224 |
+| validación | 230 | 20,811 | 15.05 | 0.3249 |
+| prueba | 230 | 20,824 | 15.06 | 0.3233 |
+
+Las proporciones de estados no caen exactas en 70/15/15 porque el reparto es
+por partida y las partidas tienen entre 32 y 180 estados. La desviación es
+menor a 0.15 puntos.
+
+### D30 — El reparto se congela en disco
+
+**Decisión.** La asignación se guarda en `data/processed/particiones.parquet` y
+a partir de ahí es la única fuente de verdad.
+
+**Por qué.** Las cuatro etapas experimentales deben compararse sobre las mismas
+particiones. Si cada corrida reparticionara, las diferencias entre etapas
+incluirían el ruido del reparto y no se sabría cuánto del cambio viene de la
+mejora y cuánto de que tocaron otras partidas.
+`test_la_misma_semilla_da_el_mismo_reparto` y
+`test_el_reparto_congelado_en_disco_coincide` lo fijan.
+
+### D31 — `StratifiedGroupKFold` para la validación cruzada
+
+**Decisión.** Tres pliegues, agrupados por `partida_id` y estratificados por la
+etiqueta.
+
+**Por qué esa combinación.** Agrupar evita la fuga dentro del entrenamiento, y
+estratificar evita que un pliegue salga con una tasa de positivos muy distinta
+y su métrica sea incomparable con la de los otros. Se usa `shuffle=False`
+porque el orden de las filas ya está fijado por el dataset en disco, de modo
+que el resultado es determinista sin depender de otra semilla.
+
+`test_la_validacion_cruzada_agrupa_por_partida` verifica, pliegue por pliegue,
+que ninguna partida caiga en ambos lados y que los dos valores de la etiqueta
+estén presentes.
+
+### Error corregido
+
+El bloque `particiones` del `config.yaml` también trae `agrupar_por:
+partida_id`, que no es una proporción. El reporte intentaba formatearlo como
+porcentaje y reventaba. Ahora `dividir()` toma solo las tres claves de conjunto
+y además valida que sumen 1.
+
+### Estado de las pruebas
+
+```
+64 passed
+  tests/test_carga.py         13
+  tests/test_dominios.py       9
+  tests/test_integracion.py   12
+  tests/test_app.py            7
+  tests/test_limpieza.py      14
+  tests/test_particiones.py    9  reparto por partida, equilibrio y CV agrupada
+```
+
+---
+
+## 2026-12-15 · Fase 2 — EDA sobre entrenamiento, laberinto e identidades
+
+### Qué se hizo
+
+`src/eda.py` (cálculo del análisis exploratorio), `src/laberinto.py` (celdas
+transitables, Manhattan y BFS precomputado) y la reconstrucción por identidad
+en `limpieza.py`. Catorce pruebas nuevas; la suite pasa a 78.
+
+### D32 — El EDA se calcula solo sobre entrenamiento
+
+**Decisión.** Todas las funciones de `eda.py` reciben el conjunto de
+entrenamiento y ninguna toca validación ni prueba.
+
+**Por qué.** El enunciado lo exige para el EDA que guía decisiones del modelo.
+Mirar validación para decidir qué variables conservar contaminaría esa decisión
+con datos que después se usan para medir, y la métrica final dejaría de ser una
+estimación honesta del desempeño en datos nuevos.
+
+### D33 — Hallazgo: tres identidades algebraicas exactas
+
+La matriz de correlaciones mostró tres pares con |r| ≥ 0.999. No eran
+correlaciones altas: eran **igualdades**.
+
+| Identidad | Total | Incumplimientos |
+| --- | --- | --- |
+| `vidas + ev_muerte_previos` | 3 (vidas iniciales) | 0 |
+| `pildoras_restantes + ev_poder_previos` | 4 (píldoras del mapa) | 0 |
+| `comida_restante + ev_comida_previos` | comida inicial del mapa | 0 |
+
+Se cumplen en los 138,234 estados, sin una sola excepción.
+
+**Consecuencia 1 — redundancia.** Tres de las seis variables de historia que
+construí en la Fase 1 no aportan información nueva: son el complemento
+aritmético de una columna de estado. Conservar ambas infla la dimensionalidad
+sin ganancia. La decisión de cuál lado conservar se toma en la selección de
+características, con la comparación con y sin ellas.
+
+**Consecuencia 2 — recuperación exacta.** Un faltante en `vidas` se puede
+**calcular**, no estimar. Se recuperaron 6,771 valores:
+
+| Columna | Faltantes | Recuperados |
+| --- | --- | --- |
+| `vidas` | 1,658 | 1,658 |
+| `pildoras_restantes` | 3,455 | 3,455 |
+| `comida_restante` | 1,658 | 1,658 |
+
+Las tres columnas quedan sin un solo nulo.
+
+**Por qué no es fuga.** El total de cada identidad no sale de una estadística
+del conjunto: `vidas_iniciales` está en el propio estado, y las píldoras y la
+comida inicial salen de `maze_layouts.json`. No se mira ni un dato de
+validación ni de prueba.
+
+`test_el_valor_recuperado_es_el_verdadero` oculta a propósito 2,000 valores
+conocidos y comprueba que la reconstrucción devuelve exactamente los
+originales. Esa es la diferencia entre recuperar y estimar.
+
+### D34 — La comida inicial sale del mapa, no de los datos
+
+**Fórmula.** `comida_inicial = celdas transitables − 4 píldoras − 5 posiciones
+iniciales` (Pac-Man y los cuatro fantasmas, que no tienen comida debajo).
+
+Reproduce exactamente los totales observados en los cinco mapas: 83, 81, 81,
+82, 82.
+
+**Por qué importa que salga del JSON.** Si la hubiera derivado de los datos
+—tomando el máximo de la suma observada—, la reconstrucción dependería del
+conjunto y habría que justificar que no hay fuga. Saliendo del archivo de
+mapas, la discusión no existe.
+
+### D35 — `ev_victoria_previos` es constante en cero
+
+Ningún estado etiquetado tiene una victoria previa, y es lógico: una victoria
+termina la partida. La columna no aporta nada. No la elimino aquí sino en la
+selección de características, para que el descarte quede respaldado por la
+evidencia que exige la rúbrica en lugar de por una corazonada.
+
+### D36 — El BFS se precomputa por mapa
+
+Cada mapa tiene 195 celdas, unas 90 transitables. Calcular BFS por fila sobre
+138,234 estados por cuatro fantasmas sería inviable; se precomputa una vez por
+mapa la matriz completa de distancias entre celdas transitables y cada consulta
+pasa a ser un acceso a memoria.
+
+Los cinco mapas resultaron **conexos**: no hay celdas inalcanzables, así que el
+centinela `SIN_CAMINO` solo aparece cuando una coordenada falta o cae fuera del
+laberinto. Eso simplifica la representación y queda verificado por prueba.
+
+También se verifica por prueba que el BFS nunca sea menor que Manhattan (que es
+su cota inferior), que sea simétrico, que respete las paredes y que **no existan
+túneles de borde**, como fija el enunciado.
+
+### Hallazgos del EDA para la interpretación
+
+**Dificultad por mapa.** M04 es claramente más letal: tasa 0.4075 contra
+0.2976–0.3239 del resto. Rango de 0.11.
+
+| Mapa | Estados | Partidas | Tasa positiva |
+| --- | --- | --- | --- |
+| M04 | 15,468 | 216 | 0.4075 |
+| M01 | 19,371 | 214 | 0.3239 |
+| M02 | 20,496 | 212 | 0.3063 |
+| M05 | 20,933 | 217 | 0.2980 |
+| M03 | 20,331 | 211 | 0.2976 |
+
+**Dificultad por estrategia.** También un rango de 0.11, y con lectura clara:
+`recolector` (0.3791) persigue comida ignorando fantasmas, mientras que
+`hibrido` (0.2661) equilibra y muere mucho menos.
+
+**Variables que más separan las clases** (d de Cohen):
+`dist_min_registrada` −1.177, `fantasmas_cercanos` +0.901, `inky_y` −0.895,
+`tiempo_poder` −0.543. Coherente con el problema: lo que mata es tener un
+fantasma cerca y no tener poder activo.
+
+**El ruido declarado es ruido, y ahora hay número.** El efecto de las siete
+columnas de `game_metadata` va de 0.0028 a 0.0166, es decir prácticamente cero
+frente al 1.177 de la mejor variable. Esa es la evidencia cuantitativa que pide
+la rúbrica para descartarlas.
+
+### Estado de las pruebas
+
+```
+78 passed
+  tests/test_carga.py         13
+  tests/test_dominios.py       9
+  tests/test_integracion.py   12
+  tests/test_app.py            7
+  tests/test_limpieza.py      14
+  tests/test_particiones.py    9
+  tests/test_laberinto.py      9  geometria, BFS, paredes y bordes
+  tests/test_identidades.py    5  identidades exactas y recuperacion
+```
+
+### Siguiente
+
+La vista Exploración, que es donde viven 2 de los 4 puntos del EDA (la rúbrica
+los asigna a las gráficas), y después las características con Manhattan y BFS.

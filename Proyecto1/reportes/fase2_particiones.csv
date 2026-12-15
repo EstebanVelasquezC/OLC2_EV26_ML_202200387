@@ -1,0 +1,4 @@
+conjunto,partidas,estados,pct_estados,positivos,tasa_positiva
+entrenamiento,1070,96599,69.88,31146,0.3224
+validacion,230,20811,15.05,6761,0.3249
+prueba,230,20824,15.06,6733,0.3233

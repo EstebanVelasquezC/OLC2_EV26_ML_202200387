@@ -38,7 +38,7 @@ que atraviesa todo el diseño.
 | Ingeniería de características | 5 | Pendiente |
 | Entrenamiento de modelos | 5 | Pendiente |
 | Evaluación e hiperparámetros | 6 | Pendiente |
-| Generalización y fuga | 4 | Exclusión de datos futuros establecida (1); particiones y pipeline pendientes |
+| Generalización y fuga | 4 | Particiones agrupadas (1) y exclusión de datos futuros (1); pipeline y prueba sin reajuste pendientes |
 | Interfaz gráfica | 4 | Vista Datos operativa; faltan las otras cuatro |
 | Persistencia y documentación | 3 | README y este manual; falta el modelo persistido y el manual de usuario |
 
@@ -410,11 +410,45 @@ compara contra el módulo de integración. Además
 `test_la_historia_acumulada_es_monotona` comprueba que ninguna suma acumulada
 decrezca, que sería la señal de que el orden por turno se rompió.
 
-### 6.3 Pendiente
+### 6.3 Particiones por partida completa
 
-Las particiones agrupadas por partida, el ajuste de transformaciones solo con
-entrenamiento y la evaluación sin reajuste corresponden a las fases siguientes y
-se documentarán aquí al completarse.
+La unidad que se reparte es la partida, no el estado. Los estados de una misma
+partida son consecutivos y casi idénticos entre sí; repartir por filas pondría
+situaciones prácticamente iguales a ambos lados y la métrica de prueba saldría
+optimista sin que nada lo delate.
+
+| Conjunto | Partidas | Estados | % | Tasa positiva |
+| --- | --- | --- | --- | --- |
+| entrenamiento | 1,070 | 96,599 | 69.88 | 0.3224 |
+| validación | 230 | 20,811 | 15.05 | 0.3249 |
+| prueba | 230 | 20,824 | 15.06 | 0.3233 |
+
+Las proporciones no caen exactas en 70/15/15 porque las partidas tienen entre 32
+y 180 estados. La desviación es menor a 0.15 puntos.
+
+**Estratificación.** La tasa de positivos varía mucho entre partidas (media
+0.376, desviación 0.146). Un reparto puramente aleatorio dejaba la prueba casi un
+punto porcentual por debajo del entrenamiento, y el valor cambiaba con la
+semilla. Se estratifica por el decil de tasa de positivos de cada partida, lo que
+baja la diferencia máxima entre conjuntos de 0.009 a 0.0025.
+
+Esto no es fuga: la estratificación usa una propiedad **agregada de la partida**,
+que es la unidad que se reparte, y no mira ningún estado individual ni mueve
+estados entre conjuntos.
+
+**El reparto se congela** en `data/processed/particiones.parquet`. Las cuatro
+etapas experimentales deben compararse sobre las mismas particiones; si cada
+corrida reparticionara, las diferencias entre etapas incluirían el ruido del
+reparto.
+
+**Validación cruzada:** `StratifiedGroupKFold` con tres pliegues, agrupado por
+`partida_id`. Agrupar evita la fuga dentro del entrenamiento; estratificar evita
+que un pliegue salga con una tasa muy distinta y su métrica sea incomparable.
+
+### 6.4 Pendiente
+
+El ajuste de transformaciones solo con entrenamiento (dentro del `Pipeline`) y la
+evaluación sin reajuste corresponden a las fases siguientes.
 
 ---
 
@@ -439,7 +473,7 @@ una de las pendientes.
 
 ## 8. Verificación automatizada
 
-55 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
+64 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
 describa sin evidencia ejecutable, de modo que las afirmaciones de este manual
 están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 
@@ -450,6 +484,7 @@ están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 | `test_integracion.py` | 12 | Deduplicación, pivote, uniones, campos prohibidos y ausencia de información futura |
 | `test_app.py` | 7 | La interfaz arranca con las cifras correctas y reporta errores de carga sin interrumpirse |
 | `test_limpieza.py` | 14 | Limpieza determinista, ausencia de parámetros ajustados, centinelas y extremos válidos |
+| `test_particiones.py` | 9 | Reparto por partida completa, equilibrio de clases y validación cruzada agrupada |
 
 Las tres pruebas que respaldan los puntos más disputables de la rúbrica son
 `test_la_integracion_no_multiplica_observaciones`,
@@ -478,10 +513,7 @@ donde el enunciado lo prohíbe.
 
 El orden no es arbitrario; cada paso depende del anterior.
 
-1. **Particiones 70/15/15 por partida completa**, con semilla fija. Se congelan
-   aquí porque las cuatro etapas experimentales deben compararse con particiones
-   constantes.
-2. **EDA sobre entrenamiento.** Después de particionar, porque el enunciado exige
+1. **EDA sobre entrenamiento.** Después de particionar, porque el enunciado exige
    que el EDA que guía decisiones del modelo se realice sobre el conjunto de
    entrenamiento. Hacerlo antes es una forma clásica de fuga.
 3. **Distancias Manhattan y BFS** por mapa, más las características nuevas.
@@ -504,8 +536,8 @@ python -m venv .venv
 .venv/Scripts/activate        # Windows:  .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python ejecutar.py fase1      # carga, auditoría e integración (~8 s)
-python ejecutar.py fase2      # limpieza y reporte antes/después (~4 s)
-python -m pytest tests/ -q    # 55 pruebas
+python ejecutar.py fase2      # limpieza, reporte antes/después y particiones (~4 s)
+python -m pytest tests/ -q    # 64 pruebas
 streamlit run app/main.py     # interfaz
 ```
 

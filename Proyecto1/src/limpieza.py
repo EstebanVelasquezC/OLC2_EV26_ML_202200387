@@ -257,6 +257,88 @@ def limpiar(dataset: pd.DataFrame) -> tuple:
     return df, rep
 
 
+# --------------------------------------------------------------------------
+# Reconstruccion por identidad
+# --------------------------------------------------------------------------
+# El EDA sobre entrenamiento revelo tres identidades exactas entre columnas de
+# estado y la historia de eventos construida en la integracion:
+#
+#     vidas              + ev_muerte_previos = vidas_iniciales (3)
+#     pildoras_restantes + ev_poder_previos  = pildoras del mapa (4)
+#     comida_restante    + ev_comida_previos = comida inicial del mapa
+#
+# No son correlaciones altas: son igualdades que se cumplen en el 100% de los
+# estados. Permiten recuperar el valor exacto de un faltante en lugar de
+# imputarlo con una mediana.
+IDENTIDADES = {
+    "vidas": ("ev_muerte_previos", "vidas_iniciales"),
+    "pildoras_restantes": ("ev_poder_previos", "pildoras_del_mapa"),
+    "comida_restante": ("ev_comida_previos", "comida_inicial_del_mapa"),
+}
+
+
+def reconstruir_por_identidad(df: pd.DataFrame, laberintos: dict) -> tuple:
+    """Recupera faltantes de columnas ligadas a la historia por una identidad.
+
+    Por que es preferible a imputar: el valor recuperado es el verdadero, no
+    una estimacion. Y por que no es fuga: el total de cada identidad sale del
+    propio estado (`vidas_iniciales`) o de `maze_layouts.json` (pildoras y
+    comida inicial del mapa), nunca de una estadistica del conjunto.
+    """
+    out = df.copy()
+    recuperados = {}
+
+    totales = {
+        "vidas_iniciales": pd.to_numeric(out.get("vidas_iniciales"),
+                                         errors="coerce"),
+        "pildoras_del_mapa": out["mapa_id"].map(
+            {mid: len(L.pildoras) for mid, L in laberintos.items()}),
+        "comida_inicial_del_mapa": out["mapa_id"].map(
+            {mid: L.comida_inicial for mid, L in laberintos.items()}),
+    }
+
+    for col, (contador, clave_total) in IDENTIDADES.items():
+        if col not in out.columns or contador not in out.columns:
+            continue
+        total = totales[clave_total]
+        previos = pd.to_numeric(out[contador], errors="coerce")
+        candidato = total - previos
+
+        faltante = out[col].isna() & candidato.notna()
+        n = int(faltante.sum())
+        if n:
+            out.loc[faltante, col] = candidato[faltante].astype("Int64")
+        recuperados[col] = n
+
+    return out, recuperados
+
+
+def verificar_identidades(df: pd.DataFrame, laberintos: dict) -> pd.DataFrame:
+    """Comprueba que las identidades se cumplan donde ambos lados existen."""
+    totales = {
+        "vidas_iniciales": pd.to_numeric(df.get("vidas_iniciales"), errors="coerce"),
+        "pildoras_del_mapa": df["mapa_id"].map(
+            {mid: len(L.pildoras) for mid, L in laberintos.items()}),
+        "comida_inicial_del_mapa": df["mapa_id"].map(
+            {mid: L.comida_inicial for mid, L in laberintos.items()}),
+    }
+    filas = []
+    for col, (contador, clave_total) in IDENTIDADES.items():
+        if col not in df.columns or contador not in df.columns:
+            continue
+        izq = pd.to_numeric(df[col], errors="coerce") + \
+            pd.to_numeric(df[contador], errors="coerce")
+        der = totales[clave_total]
+        comparables = izq.notna() & der.notna()
+        filas.append({
+            "identidad": f"{col} + {contador}",
+            "total": clave_total,
+            "estados_comparables": int(comparables.sum()),
+            "incumplimientos": int((comparables & (izq != der)).sum()),
+        })
+    return pd.DataFrame(filas)
+
+
 def _origen(col: str) -> str:
     """Nombre en el diccionario de una columna pivoteada (blinky_estado -> estado_fantasma)."""
     for f in esquema.FANTASMAS:

@@ -66,13 +66,17 @@ La corrida completa toma entre 6 y 8 segundos.
 python ejecutar.py fase2
 ```
 
-Limpia el dataset integrado y produce el reporte antes/después.
+Limpia el dataset integrado, produce el reporte antes/después y reparte en
+entrenamiento, validación y prueba por partida completa.
 
 | Salida | Contenido |
 | --- | --- |
 | `data/processed/estados_limpios.parquet` | 138,234 filas × 52 columnas, sin violaciones de dominio |
 | `reportes/fase2_limpieza.md` | Reporte antes/después por variable |
 | `reportes/fase2_limpieza_antes_despues.csv` | El mismo detalle en formato tabular |
+| `data/processed/particiones.parquet` | Asignación congelada de cada partida a su conjunto |
+| `reportes/fase2_particiones.md` | Reparto obtenido y criterios |
+| `reportes/fase2_particiones.csv` | El reparto en formato tabular |
 
 ## Interfaz
 
@@ -102,6 +106,7 @@ python -m pytest tests/ -q
 | `tests/test_integracion.py` | Deduplicación, pivote de fantasmas, uniones y ausencia de información futura |
 | `tests/test_app.py` | La interfaz arranca, muestra las cifras correctas y reporta errores de carga sin interrumpirse |
 | `tests/test_limpieza.py` | Limpieza determinista, ausencia de parámetros ajustados a los datos, centinelas y extremos válidos |
+| `tests/test_particiones.py` | Reparto por partida completa, equilibrio de clases y validación cruzada agrupada |
 
 ## Estructura
 
@@ -111,6 +116,7 @@ src/carga.py          carga masiva con validación estructural y hashes SHA-256
 src/auditoria.py      auditoría por fuente, integridad referencial, coordenadas
 src/integracion.py    deduplicación, formato ancho de fantasmas, eventos acumulados
 src/limpieza.py       normalización, formatos mixtos, dominios y centinelas
+src/particiones.py    reparto por partida completa y validación cruzada agrupada
 src/reportes.py       reportes en Markdown y CSV
 app/main.py           interfaz Streamlit y navegación entre vistas
 app/estado.py         carga cacheada compartida por las vistas
@@ -126,7 +132,7 @@ docs/manual_tecnico.md  el porqué de cada decisión, organizado por criterio de
 | Fase | Estado |
 | --- | --- |
 | 1 · Carga, auditoría, integración y vista Datos | completa |
-| 2 · Limpieza, EDA, características y particiones | limpieza completa; particiones, EDA y características pendientes |
+| 2 · Limpieza, EDA, características y particiones | limpieza y particiones completas; EDA y características pendientes |
 | 3 · Entrenamiento y ajuste de los tres modelos | pendiente |
 | 4 · Evaluación, interfaz y persistencia | pendiente |
 | 5 · Pruebas, documentación y Release | pendiente |

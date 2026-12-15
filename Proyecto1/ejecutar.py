@@ -19,7 +19,8 @@ sys.path.insert(0, str(RAIZ))
 import pandas as pd                      # noqa: E402
 
 from src import auditoria as aud          # noqa: E402
-from src import carga, integracion, limpieza, reportes   # noqa: E402
+from src import carga, laberinto, limpieza, particiones, reportes  # noqa: E402
+from src import integracion  # noqa: E402
 
 
 def cargar_config(ruta: Path) -> dict:
@@ -74,11 +75,11 @@ def fase2(cfg: dict) -> int:
         print("No existe el dataset integrado. Ejecute antes: python ejecutar.py fase1")
         return 1
 
-    print("[1/3] Cargando el dataset integrado...")
+    print("[1/5] Cargando el dataset integrado...")
     dataset = pd.read_parquet(origen)
     print(f"      {len(dataset):,} filas x {len(dataset.columns)} columnas")
 
-    print("[2/3] Limpiando (normalizacion, formatos, dominios, centinelas)...")
+    print("[2/5] Limpiando (normalizacion, formatos, dominios, centinelas)...")
     limpio, rep = limpieza.limpiar(dataset)
     t = rep.tabla()
     print(f"      violaciones de dominio: {int(t['violaciones_antes'].sum()):,}"
@@ -87,17 +88,54 @@ def fase2(cfg: dict) -> int:
     for bandera, col, _motivo, cuantos in rep.banderas_creadas:
         print(f"      bandera {bandera}: {cuantos:,} centinelas separados de {col}")
 
+    print("[3/5] Reconstruyendo faltantes por identidad...")
+    laberintos = laberinto.cargar(str(RAIZ / rutas["raw"]))
+    incumplidas = limpieza.verificar_identidades(limpio, laberintos)
+    malas = int(incumplidas["incumplimientos"].sum())
+    if malas:
+        print(f"      ERROR: {malas} estados incumplen una identidad declarada")
+        print(incumplidas.to_string(index=False))
+        return 1
+    limpio, recuperados = limpieza.reconstruir_por_identidad(limpio, laberintos)
+    for col, n in recuperados.items():
+        if n:
+            print(f"      {col}: {n:,} valores recuperados exactos")
+    rep.notas.append(
+        "Reconstruccion por identidad: "
+        + ", ".join(f"{c} {n:,}" for c, n in recuperados.items() if n)
+        + ". El total de cada identidad sale del estado o de maze_layouts.json, "
+          "nunca de una estadistica del conjunto, asi que no hay fuga.")
+
     destino = RAIZ / rutas["processed"] / "estados_limpios.parquet"
     destino.parent.mkdir(parents=True, exist_ok=True)
     limpio.to_parquet(destino, index=False)
     print(f"      guardado en {destino.relative_to(RAIZ)}")
 
-    print("[3/3] Escribiendo el reporte antes/despues...")
+    print("[4/5] Escribiendo el reporte antes/despues...")
     salidas = reportes.escribir_limpieza(rep, RAIZ / rutas["reportes"])
     for k, v in salidas.items():
         print(f"      {k}: {Path(v).relative_to(RAIZ)}")
 
-    print(f"\nFase 2 (limpieza) completada en {time.perf_counter() - t0:.1f} s")
+    print("[5/5] Particionando por partida completa...")
+    asignacion, rep_part = particiones.dividir(
+        limpio, cfg["semilla"], cfg["particiones"])
+    if rep_part.solapamientos:
+        print(f"      ERROR: {rep_part.solapamientos} partidas en dos conjuntos")
+        return 1
+    for fila in rep_part.resumen.itertuples(index=False):
+        print(f"      {fila.conjunto:14s} {fila.partidas:5d} partidas"
+              f"  {fila.estados:7,d} estados ({fila.pct_estados:5.2f}%)"
+              f"  tasa {fila.tasa_positiva:.4f}")
+
+    ruta_part = RAIZ / rutas["processed"] / "particiones.parquet"
+    asignacion.to_parquet(ruta_part, index=False)
+    print(f"      congelado en {ruta_part.relative_to(RAIZ)}")
+    salidas = reportes.escribir_particion(rep_part, asignacion,
+                                          RAIZ / rutas["reportes"])
+    for k, v in salidas.items():
+        print(f"      {k}: {Path(v).relative_to(RAIZ)}")
+
+    print(f"\nFase 2 completada en {time.perf_counter() - t0:.1f} s")
     return 0
 
 
