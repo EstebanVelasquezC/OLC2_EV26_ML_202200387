@@ -33,13 +33,13 @@ que atraviesa todo el diseño.
 | --- | --- | --- |
 | Integración de fuentes | 4 | Completo |
 | Limpieza y validación | 6 | Completo: detección, tratamiento justificado y reporte antes/después |
-| EDA | 4 | Pendiente |
+| EDA | 4 | Completo: estadísticas, gráficas e interpretación en la vista Exploración |
 | Selección de características | 4 | Pendiente |
 | Ingeniería de características | 5 | Pendiente |
 | Entrenamiento de modelos | 5 | Pendiente |
 | Evaluación e hiperparámetros | 6 | Pendiente |
 | Generalización y fuga | 4 | Particiones agrupadas (1) y exclusión de datos futuros (1); pipeline y prueba sin reajuste pendientes |
-| Interfaz gráfica | 4 | Vista Datos operativa; faltan las otras cuatro |
+| Interfaz gráfica | 4 | Vistas Datos y Exploración operativas; faltan tres |
 | Persistencia y documentación | 3 | README y este manual; falta el modelo persistido y el manual de usuario |
 
 Las secciones 3 a 7 documentan lo construido. La sección 9 enumera lo pendiente
@@ -379,6 +379,80 @@ conjunto privado sí lo trae.
 
 ---
 
+## 5B. Análisis exploratorio
+
+Calculado **solo sobre entrenamiento**, como exige el enunciado para el EDA que
+guía decisiones del modelo. Mirar validación o prueba para decidir qué variables
+conservar contaminaría esa decisión con datos que después se usan para medir.
+Se entrega como la vista Exploración, con todo calculado en vivo.
+
+### 5B.1 Tres identidades algebraicas
+
+La matriz de correlaciones mostró tres pares con |r| ≥ 0.999. No eran
+correlaciones altas: son igualdades que se cumplen en los 138,234 estados sin
+una sola excepción.
+
+| Identidad | Total | Incumplimientos |
+| --- | --- | --- |
+| `vidas + ev_muerte_previos` | 3 (vidas iniciales) | 0 |
+| `pildoras_restantes + ev_poder_previos` | 4 (píldoras del mapa) | 0 |
+| `comida_restante + ev_comida_previos` | comida inicial del mapa | 0 |
+
+Tiene dos consecuencias. **Redundancia:** tres de las seis variables de historia
+construidas en la integración son el complemento aritmético de una columna de
+estado; conservar ambos lados infla la dimensionalidad sin ganancia, y cuál se
+descarta se decide en la selección. **Recuperación exacta:** un faltante se
+calcula en lugar de estimarse. Se recuperaron 6,771 valores y las tres columnas
+quedaron sin un solo nulo.
+
+No es fuga: el total de cada identidad sale del propio estado
+(`vidas_iniciales`) o de `maze_layouts.json`, nunca de una estadística del
+conjunto. La comida inicial se deriva con `celdas transitables − 4 píldoras − 5
+posiciones iniciales`, fórmula que reproduce exactamente los totales observados
+en los cinco mapas (83, 81, 81, 82, 82).
+
+### 5B.2 Dificultad por mapa y por estrategia
+
+| Mapa | Partidas | Tasa positiva | | Estrategia | Partidas | Tasa positiva |
+| --- | --- | --- | --- | --- | --- | --- |
+| M04 | 216 | 0.4075 | | recolector | 271 | 0.3791 |
+| M01 | 214 | 0.3239 | | aleatorio | 262 | 0.3684 |
+| M02 | 212 | 0.3063 | | evasivo | 277 | 0.3001 |
+| M05 | 217 | 0.2980 | | hibrido | 260 | 0.2661 |
+| M03 | 211 | 0.2976 | | | | |
+
+Ambos rangos rondan 0.11. La lectura de la estrategia es directa: `recolector`
+persigue comida ignorando fantasmas y muere mucho más que `hibrido`, que
+equilibra. Es información útil para el modelo y también un sesgo a vigilar: si
+la partición dejara los grupos mal repartidos, la métrica se desplazaría sin que
+el modelo hubiera cambiado.
+
+### 5B.3 Qué separa las clases
+
+Diferencia de medias estandarizada (d de Cohen), que se usa en lugar de la
+diferencia simple porque las variables están en unidades distintas.
+
+| Variable | d de Cohen |
+| --- | --- |
+| `dist_min_registrada` | −1.177 |
+| `fantasmas_cercanos` | +0.901 |
+| `inky_y` | −0.895 |
+| `tiempo_poder` | −0.543 |
+
+Coherente con el problema: lo que anticipa la muerte es tener un fantasma cerca
+y no tener poder activo.
+
+### 5B.4 El ruido declarado, medido
+
+El efecto de las siete columnas de `game_metadata` va de 0.0028 a 0.0166, frente
+a 1.177 de la mejor variable. Esa es la evidencia cuantitativa para descartarlas,
+en lugar de hacerlo porque el diccionario lo afirma.
+
+`ev_victoria_previos` resultó constante en cero: una victoria termina la partida,
+así que ningún estado etiquetado la tiene.
+
+---
+
 ## 6. Prevención de fuga de información
 
 ### 6.1 Campos excluidos del dataset
@@ -473,7 +547,7 @@ una de las pendientes.
 
 ## 8. Verificación automatizada
 
-64 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
+92 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
 describa sin evidencia ejecutable, de modo que las afirmaciones de este manual
 están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 
@@ -485,6 +559,9 @@ están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 | `test_app.py` | 7 | La interfaz arranca con las cifras correctas y reporta errores de carga sin interrumpirse |
 | `test_limpieza.py` | 14 | Limpieza determinista, ausencia de parámetros ajustados, centinelas y extremos válidos |
 | `test_particiones.py` | 9 | Reparto por partida completa, equilibrio de clases y validación cruzada agrupada |
+| `test_laberinto.py` | 9 | Geometría, BFS contra Manhattan, paredes y ausencia de túneles de borde |
+| `test_identidades.py` | 5 | Identidades exactas y recuperación del valor verdadero |
+| `test_eda.py` | 14 | Estadísticas del EDA y renderizado de la vista Exploración |
 
 Las tres pruebas que respaldan los puntos más disputables de la rúbrica son
 `test_la_integracion_no_multiplica_observaciones`,
@@ -513,10 +590,7 @@ donde el enunciado lo prohíbe.
 
 El orden no es arbitrario; cada paso depende del anterior.
 
-1. **EDA sobre entrenamiento.** Después de particionar, porque el enunciado exige
-   que el EDA que guía decisiones del modelo se realice sobre el conjunto de
-   entrenamiento. Hacerlo antes es una forma clásica de fuga.
-3. **Distancias Manhattan y BFS** por mapa, más las características nuevas.
+1. **Distancias Manhattan y BFS** por mapa, más las características nuevas.
 4. **Selección de características** con evidencia cuantitativa.
 5. **Entrenamiento** de los tres clasificadores con validación cruzada agrupada.
 6. **Evaluación**, umbral elegido en validación y persistencia del modelo.
@@ -537,7 +611,7 @@ python -m venv .venv
 pip install -r requirements.txt
 python ejecutar.py fase1      # carga, auditoría e integración (~8 s)
 python ejecutar.py fase2      # limpieza, reporte antes/después y particiones (~4 s)
-python -m pytest tests/ -q    # 64 pruebas
+python -m pytest tests/ -q    # 92 pruebas
 streamlit run app/main.py     # interfaz
 ```
 

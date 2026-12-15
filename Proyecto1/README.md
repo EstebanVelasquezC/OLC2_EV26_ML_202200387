@@ -90,6 +90,13 @@ estructural, la calidad por fuente, la integridad referencial, la distribución
 de la variable objetivo y el resultado de la integración. Todas las cifras se
 calculan sobre los datos cargados en el momento.
 
+La vista **Exploración** presenta el análisis exploratorio: dimensiones y
+calidad, distribución de la variable objetivo por mapa y estrategia,
+histogramas por clase, comparación de variables entre clases, matriz de
+correlaciones con detección de redundancias, análisis de categorías e
+interpretación de patrones y sesgos. Por defecto analiza el conjunto de
+entrenamiento, como exige el enunciado.
+
 Las vistas restantes se entregan en fases posteriores; el menú lateral indica
 cuál llega en cada una.
 
@@ -107,6 +114,9 @@ python -m pytest tests/ -q
 | `tests/test_app.py` | La interfaz arranca, muestra las cifras correctas y reporta errores de carga sin interrumpirse |
 | `tests/test_limpieza.py` | Limpieza determinista, ausencia de parámetros ajustados a los datos, centinelas y extremos válidos |
 | `tests/test_particiones.py` | Reparto por partida completa, equilibrio de clases y validación cruzada agrupada |
+| `tests/test_laberinto.py` | Geometría, BFS contra Manhattan, paredes y ausencia de túneles de borde |
+| `tests/test_identidades.py` | Identidades exactas y recuperación de faltantes |
+| `tests/test_eda.py` | Estadísticas del EDA y renderizado de la vista Exploración |
 
 ## Estructura
 
@@ -117,10 +127,13 @@ src/auditoria.py      auditoría por fuente, integridad referencial, coordenadas
 src/integracion.py    deduplicación, formato ancho de fantasmas, eventos acumulados
 src/limpieza.py       normalización, formatos mixtos, dominios y centinelas
 src/particiones.py    reparto por partida completa y validación cruzada agrupada
+src/laberinto.py      celdas transitables, Manhattan y BFS precomputado
+src/eda.py            estadísticas del análisis exploratorio
 src/reportes.py       reportes en Markdown y CSV
 app/main.py           interfaz Streamlit y navegación entre vistas
 app/estado.py         carga cacheada compartida por las vistas
 app/vistas/datos.py   vista Datos
+app/vistas/exploracion.py  vista Exploración
 ejecutar.py           punto de entrada por línea de comandos
 config/config.yaml    semilla, rutas, proporciones de partición, pliegues de CV
 docs/bitacora.md      decisiones de desarrollo con su justificación y conteos
@@ -132,7 +145,7 @@ docs/manual_tecnico.md  el porqué de cada decisión, organizado por criterio de
 | Fase | Estado |
 | --- | --- |
 | 1 · Carga, auditoría, integración y vista Datos | completa |
-| 2 · Limpieza, EDA, características y particiones | limpieza y particiones completas; EDA y características pendientes |
+| 2 · Limpieza, EDA, características y particiones | limpieza, particiones y EDA completos; características pendientes |
 | 3 · Entrenamiento y ajuste de los tres modelos | pendiente |
 | 4 · Evaluación, interfaz y persistencia | pendiente |
 | 5 · Pruebas, documentación y Release | pendiente |

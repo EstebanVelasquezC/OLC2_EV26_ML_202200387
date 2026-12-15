@@ -58,6 +58,30 @@ def procesar(dir_raw: str, _firma: str = "") -> EstadoDatos:
                        integracion=reporte, origen=dir_raw)
 
 
+@st.cache_resource(show_spinner=False)
+def datos_de_modelado(origen: str):
+    """Dataset limpio y repartido, listo para el analisis exploratorio.
+
+    Devuelve (conjuntos, reporte de particion). Se cachea aparte de la carga
+    porque la limpieza y el reparto tardan unos segundos y las vistas los
+    consultan en cada interaccion.
+    """
+    from src import laberinto, limpieza, particiones
+
+    estado = procesar(origen)
+    if estado.dataset is None:
+        return None, None
+
+    limpio, _ = limpieza.limpiar(estado.dataset)
+    labs = laberinto.cargar(origen)
+    limpio, _ = limpieza.reconstruir_por_identidad(limpio, labs)
+
+    import yaml
+    cfg = yaml.safe_load((RAIZ / "config" / "config.yaml").read_text(encoding="utf-8"))
+    asignacion, rep = particiones.dividir(limpio, cfg["semilla"], cfg["particiones"])
+    return particiones.aplicar(limpio, asignacion), rep
+
+
 def guardar_subidos(archivos) -> str:
     """Copia los archivos subidos a un directorio temporal y devuelve su ruta.
 
