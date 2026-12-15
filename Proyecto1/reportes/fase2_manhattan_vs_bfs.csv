@@ -1,0 +1,6 @@
+objetivo,d_manhattan,d_bfs,gana,ventaja_bfs
+blinky,-0.635,-0.681,BFS,0.046
+pinky,-0.456,-0.466,BFS,0.01
+inky,-0.961,-1.022,BFS,0.061
+clyde,-0.751,-0.775,BFS,0.024
+min,-1.076,-1.171,BFS,0.095

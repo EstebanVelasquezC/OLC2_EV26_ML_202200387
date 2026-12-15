@@ -244,6 +244,87 @@ def escribir_particion(rep, asignacion, dir_reportes: str | Path) -> dict:
     return salidas
 
 
+def reporte_caracteristicas_markdown(train, constructor, comparacion) -> str:
+    nuevas = constructor.columnas_creadas()
+    p = ["# Ingenieria de caracteristicas - Fase 2",
+         "",
+         f"{len(nuevas)} variables construidas, evaluadas sobre entrenamiento.",
+         "",
+         "## Manhattan frente a BFS",
+         "",
+         "El enunciado pide implementar ambas y compararlas. Manhattan ignora "
+         "paredes y es cota inferior del camino real; el BFS las respeta.",
+         "",
+         _md_tabla(comparacion),
+         "## Representacion de lo ausente",
+         "",
+         "- Coordenada faltante: la distancia a ese fantasma queda nula. No se "
+         "inventa una posicion.",
+         "- Ningun fantasma no vulnerable localizado: bandera `sin_amenaza` "
+         "mas distancia nula, en lugar de un numero grande arbitrario. Un "
+         "numero grande afirmaria que hay una amenaza muy lejos cuando lo "
+         "cierto es que no se sabe de ninguna.",
+         "- Celda sin camino o fuera del laberinto: nulo, por la misma razon.",
+         "",
+         "La imputacion de esos nulos ocurre despues, dentro del Pipeline, "
+         "ajustada solo con entrenamiento.",
+         ""]
+    return "\n".join(p) + "\n"
+
+
+def reporte_seleccion_markdown(rep) -> str:
+    t = rep.tabla
+    conservadas = t[t["decision"] == "conservada"]
+    p = ["# Seleccion de caracteristicas - Fase 2",
+         "",
+         f"- Conservadas: **{len(rep.conservadas)}**",
+         f"- Descartadas: **{int((t['decision'] == 'descartada').sum())}**",
+         f"- Metadatos (no predictores): "
+         f"**{int((t['decision'] == 'metadato').sum())}**",
+         "",
+         "## Umbrales",
+         "",
+         "Las columnas que el diccionario declara irrelevantes funcionan como "
+         "grupo de control. Sus maximos:",
+         ""]
+    p += [f"- {m.replace('_', ' ')}: `{v:.5f}`" for m, v in rep.umbrales.items()]
+    p += ["", "## Criterios", ""]
+    p += [f"- {n}" for n in rep.notas]
+    p += ["", "## Variables conservadas", "",
+          _md_tabla(conservadas[["columna", "importancia_bosque",
+                                 "informacion_mutua", "efecto_d"]].head(25)),
+          "## Variables descartadas y su motivo", "",
+          _md_tabla(t[t["decision"] == "descartada"][
+              ["columna", "categoria", "efecto_d", "motivo"]]),
+          "## Suministrables desde la interfaz", "",
+          "El enunciado exige que el modelo final use solo variables que la "
+          "interfaz pueda suministrar. La comprobacion esta automatizada.", "",
+          _md_tabla(rep.suministrables["origen"].value_counts()
+                    .rename_axis("origen").reset_index(name="variables")),
+          ]
+    return "\n".join(p) + "\n"
+
+
+def escribir_caracteristicas(train, constructor, comparacion, rep_sel,
+                             dir_reportes: str | Path) -> dict:
+    d = Path(dir_reportes)
+    d.mkdir(parents=True, exist_ok=True)
+    salidas = {}
+    (d / "fase2_caracteristicas.md").write_text(
+        reporte_caracteristicas_markdown(train, constructor, comparacion),
+        encoding="utf-8")
+    salidas["caracteristicas_md"] = d / "fase2_caracteristicas.md"
+    comparacion.to_csv(d / "fase2_manhattan_vs_bfs.csv", index=False,
+                       encoding="utf-8")
+    salidas["comparacion_csv"] = d / "fase2_manhattan_vs_bfs.csv"
+    (d / "fase2_seleccion.md").write_text(reporte_seleccion_markdown(rep_sel),
+                                          encoding="utf-8")
+    salidas["seleccion_md"] = d / "fase2_seleccion.md"
+    rep_sel.tabla.to_csv(d / "fase2_seleccion.csv", index=False, encoding="utf-8")
+    salidas["seleccion_csv"] = d / "fase2_seleccion.csv"
+    return salidas
+
+
 def escribir_limpieza(rep, dir_reportes: str | Path) -> dict:
     d = Path(dir_reportes)
     d.mkdir(parents=True, exist_ok=True)

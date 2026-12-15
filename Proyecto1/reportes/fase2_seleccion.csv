@@ -1,0 +1,69 @@
+columna,categoria,decision,informacion_mutua,importancia_bosque,efecto_d,motivo
+bfs_min_no_vulnerable,candidata,conservada,0.15133,0.10882,1.285,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+bfs_min,candidata,conservada,0.12921,0.10648,1.171,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+dist_min_registrada,candidata,conservada,0.13284,0.10247,1.177,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+bfs_inky,candidata,conservada,0.11439,0.07571,1.022,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+fantasmas_cercanos,candidata,conservada,0.09315,0.05383,0.901,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+amenazas_cercanas,candidata,conservada,0.09221,0.04512,0.838,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+manhattan_inky,candidata,conservada,0.10001,0.03114,0.961,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+estrategia,candidata,conservada,0.00685,0.02851,,Supera al ruido declarado en importancia bosque.
+prob_mov_fantasma,candidata,conservada,0.0146,0.02774,0.306,"Supera al ruido declarado en importancia bosque, efecto d."
+inky_y,candidata,conservada,0.08283,0.02754,0.895,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+tiempo_poder,candidata,conservada,0.03366,0.02615,0.543,"Supera al ruido declarado en importancia bosque, efecto d."
+blinky_estado,candidata,conservada,0.03121,0.02478,,Supera al ruido declarado en importancia bosque.
+manhattan_min,candidata,conservada,0.10743,0.02373,1.076,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+dist_pildora,candidata,conservada,0.00706,0.0187,0.124,"Supera al ruido declarado en importancia bosque, efecto d."
+bfs_clyde,candidata,conservada,0.06064,0.01778,0.775,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+poder_activo,candidata,conservada,0.03177,0.01638,,Supera al ruido declarado en importancia bosque.
+dist_comida,candidata,conservada,0.00841,0.01398,0.217,"Supera al ruido declarado en importancia bosque, efecto d."
+sin_amenaza,candidata,conservada,0.02629,0.0138,0.481,"Supera al ruido declarado en importancia bosque, efecto d."
+inky_estado,candidata,conservada,0.03075,0.01309,,Supera al ruido declarado en importancia bosque.
+clyde_estado,candidata,conservada,0.02874,0.01307,,Supera al ruido declarado en importancia bosque.
+bfs_blinky,candidata,conservada,0.05909,0.01185,0.681,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+pinky_estado,candidata,conservada,0.03073,0.01129,,Supera al ruido declarado en importancia bosque.
+turno,candidata,conservada,0.02408,0.01111,,Supera al ruido declarado en importancia bosque.
+clyde_x,candidata,conservada,0.03791,0.01111,0.509,"Supera al ruido declarado en importancia bosque, efecto d."
+agresividad,candidata,conservada,0.00896,0.00966,0.206,"Supera al ruido declarado en importancia bosque, efecto d."
+bfs_pinky,candidata,conservada,0.04024,0.00951,0.466,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+manhattan_clyde,candidata,conservada,0.05966,0.00948,0.751,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+brecha_bfs_manhattan,candidata,conservada,0.05441,0.00848,0.717,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+pacman_y,candidata,conservada,0.00132,0.00804,0.063,"Supera al ruido declarado en importancia bosque, efecto d."
+prop_comida_restante,candidata,conservada,0.01872,0.00797,0.146,"Supera al ruido declarado en importancia bosque, efecto d."
+puntuacion,candidata,conservada,0.01323,0.00791,0.005,Supera al ruido declarado en importancia bosque.
+pinky_x,candidata,conservada,0.04505,0.00761,0.567,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+manhattan_blinky,candidata,conservada,0.0501,0.00734,0.635,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+blinky_y,candidata,conservada,0.04205,0.00716,0.507,"Supera al ruido declarado en informacion mutua, importancia bosque, efecto d."
+comida_restante,candidata,conservada,0.01243,0.00706,0.143,"Supera al ruido declarado en importancia bosque, efecto d."
+pacman_x,candidata,conservada,0.00525,0.007,0.052,"Supera al ruido declarado en importancia bosque, efecto d."
+mapa_id,candidata,conservada,0.00609,0.0057,,Supera al ruido declarado en importancia bosque.
+ev_turnos_desde_muerte,candidata,conservada,0.03015,0.00495,0.256,"Supera al ruido declarado en importancia bosque, efecto d."
+pildoras_restantes,candidata,conservada,0.00447,0.00461,0.054,"Supera al ruido declarado en importancia bosque, efecto d."
+manhattan_pinky,candidata,conservada,0.02909,0.00429,0.456,"Supera al ruido declarado en importancia bosque, efecto d."
+blinky_x,candidata,conservada,0.03069,0.00279,0.51,Supera al ruido declarado en efecto d.
+vecinos_transitables,candidata,conservada,0.00659,0.00258,0.04,Supera al ruido declarado en efecto d.
+clyde_y,candidata,conservada,0.01885,0.0023,0.321,Supera al ruido declarado en efecto d.
+vidas,candidata,conservada,0.01003,0.0022,0.187,Supera al ruido declarado en efecto d.
+movimientos_validos,candidata,conservada,0.00521,0.00201,0.04,Supera al ruido declarado en efecto d.
+pinky_y,candidata,conservada,0.02407,0.00185,0.392,Supera al ruido declarado en efecto d.
+inky_x,candidata,conservada,0.01195,0.00169,0.109,Supera al ruido declarado en efecto d.
+ev_fantasma_comido_previos,candidata,conservada,0.00227,0.00087,0.074,Supera al ruido declarado en efecto d.
+ev_comida_previos,redundante,descartada,0.01091,0.00756,0.146,"Identidad aritmetica con `comida_restante`, que si se conserva. La interfaz muestra esa columna directamente."
+ev_poder_previos,redundante,descartada,0.00585,0.00423,0.054,"Identidad aritmetica con `pildoras_restantes`, que si se conserva. La interfaz muestra esa columna directamente."
+codigo_sesion,ruido,descartada,0.03924,0.00409,0.012,"El diccionario la declara sin efecto y la medicion lo confirma: efecto 0.0120, del orden del ruido."
+ruido_aleatorio,ruido,descartada,0.03964,0.0037,0.014,"El diccionario la declara sin efecto y la medicion lo confirma: efecto 0.0140, del orden del ruido."
+volumen,ruido,descartada,0.00401,0.00369,0.003,"El diccionario la declara sin efecto y la medicion lo confirma: efecto 0.0030, del orden del ruido."
+ev_muerte_previos,redundante,descartada,0.00817,0.00222,0.187,"Identidad aritmetica con `vidas`, que si se conserva. La interfaz muestra esa columna directamente."
+direccion,candidata,descartada,0.00691,0.00103,,No supera al ruido declarado en ninguna de las tres medidas.
+resolucion,ruido,descartada,0.00579,0.001,,"El diccionario la declara sin efecto y la medicion lo confirma: efecto 0.0058, del orden del ruido."
+tema_visual,ruido,descartada,0.00426,0.00086,,"El diccionario la declara sin efecto y la medicion lo confirma: efecto 0.0043, del orden del ruido."
+idioma,ruido,descartada,0.00563,0.00084,,"El diccionario la declara sin efecto y la medicion lo confirma: efecto 0.0056, del orden del ruido."
+pinky_dir,candidata,descartada,0.00782,0.00075,,No supera al ruido declarado en ninguna de las tres medidas.
+control,ruido,descartada,0.00798,0.00075,,"El diccionario la declara sin efecto y la medicion lo confirma: efecto 0.0080, del orden del ruido."
+clyde_dir,candidata,descartada,0.00326,0.00073,,No supera al ruido declarado en ninguna de las tres medidas.
+inky_dir,candidata,descartada,0.00544,0.00066,,No supera al ruido declarado en ninguna de las tres medidas.
+blinky_dir,candidata,descartada,0.00645,0.00061,,No supera al ruido declarado en ninguna de las tres medidas.
+sin_pildora,candidata,descartada,0.0,0.0,0.007,No supera al ruido declarado en ninguna de las tres medidas.
+pierde_vida,prohibida,descartada,,,,Fuga: campo final de la partida o derivacion de la etiqueta. No entra sea cual sea su poder predictivo.
+vidas_iniciales,constante,descartada,,,,Sin varianza en entrenamiento: no puede aportar informacion.
+ev_victoria_previos,constante,descartada,,,,Sin varianza en entrenamiento: no puede aportar informacion.
+partida_id,identificador,metadato,,,,Identificador. Se conserva en los registros para trazabilidad pero no es predictor.

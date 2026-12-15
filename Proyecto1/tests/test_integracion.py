@@ -51,7 +51,7 @@ def test_conteos_tras_deduplicar_coinciden_con_el_enunciado(paquete):
 def test_pivote_de_fantasmas_da_una_fila_por_estado(paquete):
     gh, _ = deduplicar(paquete.tablas["ghost_states"],
                        esquema.GHOST_STATES.clave, "ghost_states")
-    ancho = pivotar_fantasmas(gh)
+    ancho, _ = pivotar_fantasmas(gh)
     assert len(ancho) == 138_234
     assert not ancho.duplicated(subset=["partida_id", "turno"]).any()
     for f in esquema.FANTASMAS:
@@ -64,7 +64,8 @@ def test_pivote_conserva_las_posiciones_originales(paquete):
     conteo de filas lo delate."""
     gh, _ = deduplicar(paquete.tablas["ghost_states"],
                        esquema.GHOST_STATES.clave, "ghost_states")
-    ancho = pivotar_fantasmas(gh).set_index(["partida_id", "turno"])
+    ancho, _ = pivotar_fantasmas(gh)
+    ancho = ancho.set_index(["partida_id", "turno"])
     muestra = gh.sample(300, random_state=7)
     for fila in muestra.itertuples(index=False):
         destino = ancho.loc[(fila.partida_id, fila.turno)]
@@ -162,3 +163,43 @@ def test_la_historia_acumulada_es_monotona(integrado):
     for col in ("ev_comida_previos", "ev_muerte_previos", "ev_poder_previos"):
         diferencias = d.groupby("partida_id")[col].diff().dropna()
         assert (diferencias >= 0).all(), col
+
+
+# --------------------------------------------------------------------------
+# Normalizacion de identidades (A.1)
+# --------------------------------------------------------------------------
+def test_la_identidad_del_fantasma_se_normaliza_antes_de_pivotar():
+    """Dos escrituras del mismo fantasma deben caer en la misma columna. Sin
+    normalizar la identidad, el pivot crearia dos columnas que al pasar a
+    minusculas colisionarian entre si."""
+    from src.integracion import pivotar_fantasmas
+
+    filas = []
+    for turno, nombre in enumerate(["Blinky", "BLINKY", " blinky ", "Pinky"]):
+        filas.append({"partida_id": 1, "turno": turno, "fantasma": nombre,
+                      "ghost_x": "3", "ghost_y": "4",
+                      "direccion_fantasma": "N", "estado_fantasma": "normal"})
+    ancho, desconocidas = pivotar_fantasmas(pd.DataFrame(filas))
+
+    assert desconocidas == {}
+    assert len(ancho.columns) == len(set(ancho.columns)), "columnas duplicadas"
+    assert "blinky_x" in ancho.columns and "pinky_x" in ancho.columns
+    # Los tres turnos con Blinky quedan en la misma columna, no en tres.
+    assert ancho["blinky_x"].notna().sum() == 3
+
+
+def test_una_identidad_desconocida_se_informa_y_no_se_pivota():
+    """Inventar una columna `fantasmita_x` a partir de un valor corrupto
+    contaminaria el dataset en silencio."""
+    from src.integracion import pivotar_fantasmas
+
+    filas = [{"partida_id": 1, "turno": 0, "fantasma": "Blinky",
+              "ghost_x": "3", "ghost_y": "4",
+              "direccion_fantasma": "N", "estado_fantasma": "normal"},
+             {"partida_id": 1, "turno": 1, "fantasma": "Fantasmita",
+              "ghost_x": "5", "ghost_y": "6",
+              "direccion_fantasma": "S", "estado_fantasma": "normal"}]
+    ancho, desconocidas = pivotar_fantasmas(pd.DataFrame(filas))
+
+    assert desconocidas == {"Fantasmita": 1}
+    assert not any("fantasmita" in c for c in ancho.columns)

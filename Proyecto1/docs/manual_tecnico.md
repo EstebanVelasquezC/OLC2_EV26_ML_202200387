@@ -33,9 +33,9 @@ que atraviesa todo el diseño.
 | --- | --- | --- |
 | Integración de fuentes | 4 | Completo |
 | Limpieza y validación | 6 | Completo: detección, tratamiento justificado y reporte antes/después |
-| EDA | 4 | Completo: estadísticas, gráficas e interpretación en la vista Exploración |
-| Selección de características | 4 | Pendiente |
-| Ingeniería de características | 5 | Pendiente |
+| EDA | 4 | Completo: estadísticas y calidad por fuente, gráficas e interpretación en la vista Exploración |
+| Selección de características | 4 | Criterio y evidencia cuantitativa completos; la comparación de modelos con y sin selección es la etapa E3 de la fase 3 |
+| Ingeniería de características | 5 | Completo: Manhattan y BFS comparados, seis variables nuevas, consistencia verificada |
 | Entrenamiento de modelos | 5 | Pendiente |
 | Evaluación e hiperparámetros | 6 | Pendiente |
 | Generalización y fuga | 4 | Particiones agrupadas (1) y exclusión de datos futuros (1); pipeline y prueba sin reajuste pendientes |
@@ -453,6 +453,130 @@ así que ningún estado etiquetado la tiene.
 
 ---
 
+## 5C. Ingeniería de características
+
+### 5C.1 El transformador no tiene estado ajustado
+
+`ConstructorCaracteristicas` es un transformador de scikit-learn cuyo `fit` no
+aprende nada: todo sale del estado observado y de `maze_layouts.json`. Eso
+resuelve de raíz el último punto de B.2 —reutilizar exactamente la misma
+transformación en entrenamiento e inferencia—, porque no hay estado que pueda
+diferir entre un momento y otro.
+
+Incluso el umbral de `amenazas_cercanas` sale de la mecánica y no de los datos:
+la ventana de la etiqueta son diez turnos y un fantasma avanza como mucho una
+celda por turno, así que a tres celdas alcanza a Pac-Man con holgura.
+
+`test_una_fila_sola_da_el_mismo_resultado_que_el_lote` transforma 40 estados de
+uno en uno —como hará la interfaz al predecir— y comprueba que coincide con el
+lote completo.
+
+### 5C.2 Manhattan frente a BFS
+
+| Objetivo | d Manhattan | d BFS | Gana |
+| --- | --- | --- | --- |
+| blinky | −0.635 | −0.681 | BFS |
+| pinky | −0.456 | −0.466 | BFS |
+| inky | −0.961 | −1.022 | BFS |
+| clyde | −0.751 | −0.775 | BFS |
+| mínimo | −1.076 | −1.171 | BFS |
+
+Respetar las paredes aporta en las cinco comparaciones. La ventaja no es enorme
+porque en el 60% de los estados ambas coinciden —la brecha es cero cuando no hay
+pared de por medio—, pero donde la hay llega a 20 celdas.
+
+La brecha resultó informativa por sí misma: `brecha_bfs_manhattan` tiene
+d = −0.717. Cuanto más obliga a rodear el laberinto, menos probable es morir.
+
+### 5C.3 Las seis variables nuevas
+
+| Variable | d de Cohen | Veredicto |
+| --- | --- | --- |
+| `bfs_min_no_vulnerable` | −1.285 | La mejor variable del dataset |
+| `amenazas_cercanas` | +0.838 | Fuerte |
+| `brecha_bfs_manhattan` | −0.717 | Moderada |
+| `sin_amenaza` | −0.481 | Moderada |
+| `prop_comida_restante` | −0.146 | Débil |
+| `vecinos_transitables` | −0.040 | Prácticamente nula |
+
+`bfs_min_no_vulnerable` supera a `dist_min_registrada` (1.177), que es la
+variable que el propio simulador expone, porque esta última no distingue
+vulnerabilidad y un fantasma vulnerable cerca no es amenaza sino oportunidad.
+
+`vecinos_transitables` es una de las que sugiere el enunciado y resultó inútil,
+porque el laberinto es casi todo pasillo: la media es 2.01 y apenas varía. Queda
+construida y reportada: un resultado negativo también es evidencia.
+
+### 5C.4 Representación de lo ausente
+
+- Coordenada faltante → distancia nula. No se inventa una posición.
+- Ningún fantasma no vulnerable localizado → bandera `sin_amenaza` más distancia
+  nula.
+- Celda sin camino o fuera del laberinto → nulo.
+
+No se usa un número grande porque poner 999 afirmaría que hay una amenaza muy
+lejos, cuando lo cierto es que no se sabe de ninguna. La bandera separa las dos
+cosas: "no hay amenaza" es un hecho, "no sé dónde está" es ausencia de
+información. Es la misma pareja usada con el centinela `-1`.
+
+---
+
+## 5D. Selección de características
+
+### 5D.1 El ruido declarado como grupo de control
+
+Los umbrales no se eligen a dedo: son el máximo que alcanza cada medida entre
+las siete columnas que el diccionario declara irrelevantes. Una variable se
+conserva si supera a ese ruido conocido en al menos una de las tres medidas
+—información mutua, importancia de Random Forest y tamaño de efecto— y se
+descarta solo si falla en las tres.
+
+**Por qué hacen falta las tres.** La primera versión usaba solo información
+mutua y descartó `tiempo_poder`, que tiene un efecto de 0.543. La causa:
+
+| Columna de ruido | Valores distintos | Info. mutua | Efecto real |
+| --- | --- | --- | --- |
+| `codigo_sesion` | 1,068 | 0.0392 | 0.012 |
+| `ruido_aleatorio` | 1,070 | 0.0396 | 0.014 |
+| `volumen` | 101 | 0.0040 | 0.003 |
+
+Es el sesgo al alza del estimador de información mutua con variables continuas
+de alta cardinalidad: a más valores distintos, más MI espuria. Dos columnas sin
+señal real alcanzaban 0.039, diez veces más que `volumen`, igual de irrelevante.
+
+Tener el ruido declarado dentro del análisis valió más que descartarlo de
+entrada: sirvió de control y destapó un problema del método.
+
+### 5D.2 Resultado
+
+| Decisión | Columnas | Motivo |
+| --- | --- | --- |
+| Conservadas | 48 | Superan al ruido en al menos una medida |
+| Metadato | 1 | `partida_id`, trazabilidad, no predictor |
+| Prohibida | 1 | `pierde_vida` es la etiqueta |
+| Redundantes | 3 | Identidad aritmética con una conservada |
+| Ruido declarado | 7 | Efecto del orden del ruido, medido |
+| Constantes | 2 | `vidas_iniciales`, `ev_victoria_previos` |
+| Sin señal | 6 | Direcciones y `sin_pildora` |
+
+Las prohibidas se catalogan **antes** de mirar cualquier número. El orden
+importa: si se evaluaran primero, un campo final de la partida encabezaría el
+ranking y la tentación de conservarlo sería real.
+
+### 5D.3 Verificación de lo suministrable por la interfaz
+
+`SUMINISTRABLES_POR_LA_INTERFAZ` declara qué pedirá la vista de Predicción, y
+`verificar_suministrables` comprueba que cada variable conservada o la introduce
+el usuario o la deriva el constructor. Si alguna no lo fuera, `seleccionar`
+lanza excepción. De las 48, el usuario introduce 32 y el constructor deriva 16.
+
+### 5D.4 Pendiente
+
+La comparación de modelos con y sin selección necesita modelos: se resuelve en
+la fase 3 como las etapas experimentales E2 contra E3.
+
+---
+
 ## 6. Prevención de fuga de información
 
 ### 6.1 Campos excluidos del dataset
@@ -547,7 +671,7 @@ una de las pendientes.
 
 ## 8. Verificación automatizada
 
-92 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
+119 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
 describa sin evidencia ejecutable, de modo que las afirmaciones de este manual
 están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 
@@ -555,13 +679,15 @@ están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 | --- | --- | --- |
 | `test_carga.py` | 13 | Validación estructural; archivos ausentes, columna faltante, clave faltante, JSON corrupto y mapa inválido |
 | `test_dominios.py` | 9 | Validador de dominios, centinelas, formatos mixtos y booleanos textuales |
-| `test_integracion.py` | 12 | Deduplicación, pivote, uniones, campos prohibidos y ausencia de información futura |
+| `test_integracion.py` | 14 | Deduplicación, pivote, uniones, campos prohibidos y ausencia de información futura |
 | `test_app.py` | 7 | La interfaz arranca con las cifras correctas y reporta errores de carga sin interrumpirse |
 | `test_limpieza.py` | 14 | Limpieza determinista, ausencia de parámetros ajustados, centinelas y extremos válidos |
 | `test_particiones.py` | 9 | Reparto por partida completa, equilibrio de clases y validación cruzada agrupada |
 | `test_laberinto.py` | 9 | Geometría, BFS contra Manhattan, paredes y ausencia de túneles de borde |
 | `test_identidades.py` | 5 | Identidades exactas y recuperación del valor verdadero |
 | `test_eda.py` | 14 | Estadísticas del EDA y renderizado de la vista Exploración |
+| `test_caracteristicas.py` | 14 | Distancias, representación de ausencias y consistencia entrenamiento/inferencia |
+| `test_seleccion.py` | 11 | Fuga, suministrabilidad desde la interfaz y evidencia cuantitativa |
 
 Las tres pruebas que respaldan los puntos más disputables de la rúbrica son
 `test_la_integracion_no_multiplica_observaciones`,
@@ -590,11 +716,9 @@ donde el enunciado lo prohíbe.
 
 El orden no es arbitrario; cada paso depende del anterior.
 
-1. **Distancias Manhattan y BFS** por mapa, más las características nuevas.
-4. **Selección de características** con evidencia cuantitativa.
-5. **Entrenamiento** de los tres clasificadores con validación cruzada agrupada.
-6. **Evaluación**, umbral elegido en validación y persistencia del modelo.
-7. **Vistas restantes**, manual de usuario y Release.
+1. **Entrenamiento** de los tres clasificadores con validación cruzada agrupada.
+2. **Evaluación**, umbral elegido en validación y persistencia del modelo.
+3. **Vistas restantes**, manual de usuario y Release.
 
 Una decisión abierta que se resolverá con evidencia: si `turno` se conserva como
 entrada. Es observable, pero el enunciado excluyó los estados cuya ventana no era
@@ -611,7 +735,7 @@ python -m venv .venv
 pip install -r requirements.txt
 python ejecutar.py fase1      # carga, auditoría e integración (~8 s)
 python ejecutar.py fase2      # limpieza, reporte antes/después y particiones (~4 s)
-python -m pytest tests/ -q    # 92 pruebas
+python -m pytest tests/ -q    # 119 pruebas
 streamlit run app/main.py     # interfaz
 ```
 

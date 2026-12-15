@@ -77,6 +77,10 @@ entrenamiento, validación y prueba por partida completa.
 | `data/processed/particiones.parquet` | Asignación congelada de cada partida a su conjunto |
 | `reportes/fase2_particiones.md` | Reparto obtenido y criterios |
 | `reportes/fase2_particiones.csv` | El reparto en formato tabular |
+| `data/processed/estados_con_caracteristicas.parquet` | 138,234 × 68, con las 16 variables construidas |
+| `data/processed/seleccion.parquet` | Las 48 variables conservadas |
+| `reportes/fase2_caracteristicas.md` | Manhattan frente a BFS y representación de ausencias |
+| `reportes/fase2_seleccion.md` | Decisión y motivo para cada variable |
 
 ## Interfaz
 
@@ -117,6 +121,8 @@ python -m pytest tests/ -q
 | `tests/test_laberinto.py` | Geometría, BFS contra Manhattan, paredes y ausencia de túneles de borde |
 | `tests/test_identidades.py` | Identidades exactas y recuperación de faltantes |
 | `tests/test_eda.py` | Estadísticas del EDA y renderizado de la vista Exploración |
+| `tests/test_caracteristicas.py` | Distancias, ausencias y consistencia entrenamiento/inferencia |
+| `tests/test_seleccion.py` | Fuga, suministrabilidad desde la interfaz y evidencia cuantitativa |
 
 ## Estructura
 
@@ -129,6 +135,8 @@ src/limpieza.py       normalización, formatos mixtos, dominios y centinelas
 src/particiones.py    reparto por partida completa y validación cruzada agrupada
 src/laberinto.py      celdas transitables, Manhattan y BFS precomputado
 src/eda.py            estadísticas del análisis exploratorio
+src/caracteristicas.py  Manhattan, BFS y señales de riesgo
+src/seleccion.py      selección con evidencia cuantitativa
 src/reportes.py       reportes en Markdown y CSV
 app/main.py           interfaz Streamlit y navegación entre vistas
 app/estado.py         carga cacheada compartida por las vistas
@@ -145,7 +153,7 @@ docs/manual_tecnico.md  el porqué de cada decisión, organizado por criterio de
 | Fase | Estado |
 | --- | --- |
 | 1 · Carga, auditoría, integración y vista Datos | completa |
-| 2 · Limpieza, EDA, características y particiones | limpieza, particiones y EDA completos; características pendientes |
+| 2 · Limpieza, EDA, características y particiones | completa |
 | 3 · Entrenamiento y ajuste de los tres modelos | pendiente |
 | 4 · Evaluación, interfaz y persistencia | pendiente |
 | 5 · Pruebas, documentación y Release | pendiente |

@@ -745,5 +745,271 @@ la rúbrica para descartarlas.
 
 ### Siguiente
 
-La vista Exploración, que es donde viven 2 de los 4 puntos del EDA (la rúbrica
-los asigna a las gráficas), y después las características con Manhattan y BFS.
+La vista Exploración y después las características con Manhattan y BFS.
+
+---
+
+## 2026-12-15 · Fase 2 — Características y selección
+
+### Qué se hizo
+
+`src/caracteristicas.py` (Manhattan y BFS a cada fantasma más seis variables
+derivadas), `src/seleccion.py` y la vista Exploración. Veintisiete pruebas
+nuevas; la suite pasa a 116. Con esto la Fase 2 queda cerrada.
+
+### D37 — El constructor de características no tiene estado ajustado
+
+**Decisión.** `ConstructorCaracteristicas` es un transformador de scikit-learn
+cuyo `fit` no aprende nada: todo sale del estado observado y de
+`maze_layouts.json`.
+
+**Por qué.** B.2 exige reutilizar exactamente la misma transformación en
+entrenamiento e inferencia. Si el constructor ajustara algo —una media, un
+umbral—, habría que persistir ese estado y garantizar que se aplica igual al
+predecir. Sin estado ajustado, el problema no existe: la transformación es una
+función pura del estado y del mapa.
+
+Incluso el umbral de `amenazas_cercanas` sale de la mecánica, no de los datos:
+la ventana de la etiqueta son diez turnos y un fantasma avanza como mucho una
+celda por turno, así que a tres celdas alcanza a Pac-Man con holgura.
+
+`test_una_fila_sola_da_el_mismo_resultado_que_el_lote` toma 40 estados, los
+transforma de uno en uno —como hará la interfaz— y comprueba que coincide con
+el lote completo.
+
+### D38 — Manhattan frente a BFS: gana BFS en las cinco comparaciones
+
+El enunciado pide implementar ambas y compararlas. Medido sobre entrenamiento
+con diferencia de medias estandarizada:
+
+| Objetivo | d Manhattan | d BFS | Gana |
+| --- | --- | --- | --- |
+| blinky | −0.635 | −0.681 | BFS |
+| pinky | −0.456 | −0.466 | BFS |
+| inky | −0.961 | −1.022 | BFS |
+| clyde | −0.751 | −0.775 | BFS |
+| mínimo | −1.076 | −1.171 | BFS |
+
+**Lectura.** Respetar las paredes aporta siempre, y la ventaja no es enorme
+porque en el 60% de los estados ambas coinciden: la brecha es cero cuando no
+hay pared de por medio. Donde sí la hay, la diferencia llega a 20 celdas.
+
+Esa brecha resultó informativa por sí misma: `brecha_bfs_manhattan` tiene
+d = −0.717. Cuanto más obliga a rodear el laberinto, menos probable es morir.
+
+### D39 — Las características nuevas y cuál funcionó
+
+Se construyeron seis además de las ocho distancias. Resultado medido:
+
+| Variable | d de Cohen | Veredicto |
+| --- | --- | --- |
+| `bfs_min_no_vulnerable` | −1.285 | **La mejor variable del dataset** |
+| `amenazas_cercanas` | +0.838 | Fuerte |
+| `brecha_bfs_manhattan` | −0.717 | Moderada |
+| `sin_amenaza` | −0.481 | Moderada |
+| `prop_comida_restante` | −0.146 | Débil |
+| `vecinos_transitables` | −0.040 | Prácticamente nula |
+
+`bfs_min_no_vulnerable` supera a `dist_min_registrada` (1.177), que es la
+variable que el propio simulador expone. La razón es la que anticipé al
+planificar: `dist_min_registrada` no distingue vulnerabilidad, y un fantasma
+vulnerable cerca no es una amenaza sino una oportunidad.
+
+**Lo que no funcionó.** `vecinos_transitables` es una de las que sugiere el
+enunciado y resultó inútil (d = 0.040), porque el laberinto es casi todo
+pasillo: la media de vecinos es 2.01 y apenas varía. Lo dejo construido y
+reportado en lugar de borrarlo, porque el resultado negativo también es
+evidencia.
+
+### D40 — Representación de lo ausente: bandera más nulo, nunca un número grande
+
+B.2 pide tratar correctamente los estados sin recurso o sin fantasmas y
+documentar la representación elegida.
+
+- Coordenada faltante → distancia nula. No se inventa una posición.
+- Ningún fantasma no vulnerable localizado → bandera `sin_amenaza` más
+  distancia nula.
+- Celda sin camino o fuera del laberinto → nulo.
+
+**Por qué no un número grande.** Poner 999 afirmaría que hay una amenaza muy
+lejos, cuando lo cierto es que no se sabe de ninguna. El modelo aprendería esa
+mentira. La bandera separa las dos cosas: "no hay amenaza" es un hecho,
+"no sé dónde está" es ausencia de información.
+
+Es la misma pareja que usé con el centinela `-1` de `dist_pildora`, por
+coherencia.
+
+### D41 — El ruido declarado como grupo de control, y un sesgo que destapó
+
+**Decisión.** Los umbrales de selección no se eligen a dedo: son el máximo que
+alcanza cada medida entre las siete columnas que el diccionario declara
+irrelevantes. Una variable se conserva si supera a ese ruido conocido en al
+menos una de las tres medidas, y se descarta solo si falla en las tres.
+
+**El hallazgo.** La primera versión usaba solo información mutua y descartó
+`tiempo_poder`, que tiene un efecto de 0.543. Al revisar por qué, apareció esto:
+
+| Columna de ruido | Valores distintos | Info. mutua | Efecto real |
+| --- | --- | --- | --- |
+| `codigo_sesion` | 1,068 | 0.0392 | 0.012 |
+| `ruido_aleatorio` | 1,070 | 0.0396 | 0.014 |
+| `volumen` | 101 | 0.0040 | 0.003 |
+| `resolucion` | 3 | 0.0058 | — |
+
+Es el **sesgo al alza del estimador de información mutua con variables
+continuas de alta cardinalidad**: a más valores distintos, más MI espuria. Dos
+columnas sin ninguna señal real alcanzaban 0.039, diez veces más que `volumen`,
+que es igual de irrelevante.
+
+Usar ese máximo como corte único habría descartado variables con señal clara.
+Por eso se exigen las tres medidas. Y por eso tener el ruido declarado dentro
+del análisis vale más que descartarlo de entrada: sirvió de control y destapó
+un problema del método.
+
+### D42 — Verificación automatizada de lo suministrable por la interfaz
+
+B.3 exige que el modelo final use solo variables que la interfaz pueda
+suministrar. `SUMINISTRABLES_POR_LA_INTERFAZ` declara qué pedirá la vista de
+Predicción, y `verificar_suministrables` comprueba que cada variable conservada
+o la introduce el usuario o la calcula el constructor a partir de lo
+introducido. Si alguna no lo fuera, `seleccionar` **lanza excepción**.
+
+De las 48 conservadas, 32 las introduce el usuario y 16 las deriva el
+constructor.
+
+Es fácil descubrir este requisito cuando ya no se puede rehacer, así que
+conviene que falle temprano y solo.
+
+### Resultado de la selección
+
+| Decisión | Columnas | Motivo |
+| --- | --- | --- |
+| Conservadas | 48 | Superan al ruido declarado en al menos una medida |
+| Metadato | 1 | `partida_id`, trazabilidad, no predictor |
+| Prohibida | 1 | `pierde_vida` es la etiqueta, no una entrada |
+| Redundantes | 3 | Identidad aritmética con una columna conservada |
+| Ruido declarado | 7 | Efecto del orden del ruido, medido |
+| Constantes | 2 | `vidas_iniciales`, `ev_victoria_previos` |
+| Sin señal | 6 | Direcciones y `sin_pildora` |
+
+Las seis sin señal son `direccion` y las cuatro `*_dir` —una dirección
+instantánea dice poco frente a las posiciones y distancias— y `sin_pildora`,
+que marca solo 499 estados de 138,234. Tratar el `-1` como hecho y no imputarlo
+sigue siendo correcto; lo que la medición dice es que la bandera resultante no
+predice.
+
+### Estado de las pruebas
+
+```
+116 passed
+  tests/test_carga.py           13
+  tests/test_dominios.py         9
+  tests/test_integracion.py     12
+  tests/test_app.py              7
+  tests/test_limpieza.py        14
+  tests/test_particiones.py      9
+  tests/test_laberinto.py        9
+  tests/test_identidades.py      5
+  tests/test_eda.py             14
+  tests/test_caracteristicas.py 13  distancias, ausencias y consistencia
+  tests/test_seleccion.py       11  fuga, interfaz y evidencia cuantitativa
+```
+
+### Fase 2 cerrada
+
+Limpieza, particiones, EDA, ingeniería y selección completas. Queda pendiente
+de B.3 la comparación de modelos con y sin selección, que necesita modelos: se
+resuelve en la Fase 3 como las etapas experimentales E2 contra E3.
+
+---
+
+## 2026-12-15 · Revisión de cumplimiento antes del commit
+
+Repaso del enunciado punto por punto sobre lo construido. Aparecieron tres
+cosas que corregir; ninguna cambia una cifra, pero las tres habrían sido
+preguntas incómodas en la auditoría.
+
+### D43 — Una función que decía evitar un aviso y no hacía nada
+
+**El problema.** `_vacio_a_nan` tenía como docstring "evita el aviso de nanmin
+cuando una columna es toda NaN" y por cuerpo `return a`. No evitaba nada. Por
+eso la corrida en Windows mostraba tres `RuntimeWarning: All-NaN slice
+encountered`.
+
+La causa de fondo: el aviso de `np.nanmin` se emite por el módulo `warnings`,
+no por el estado de punto flotante, así que envolverlo en `np.errstate` —que es
+lo que había— no lo silencia. Dos mecanismos distintos.
+
+**Corrección.** `_minimo_ignorando_nulos` calcula el mínimo sustituyendo nulos
+por infinito, tomando el mínimo corriente y reponiendo el nulo al final. Mismo
+resultado, sin aviso, y la intención queda explícita: *una columna sin ningún
+fantasma localizado no tiene mínimo*.
+
+`test_transformar_no_emite_advertencias` convierte cualquier advertencia en
+error sobre 20,000 estados. Si alguien vuelve a calcular el mínimo sin
+contemplar ese caso, la prueba falla.
+
+**Por qué importa más que el ruido en pantalla.** Silenciar un aviso con un
+mecanismo que no corresponde deja la impresión de que el caso está tratado
+cuando no lo está. Aquí el resultado era correcto por casualidad —`np.nanmin`
+devuelve NaN, que es lo que se quería—, pero la próxima vez podría no serlo.
+
+### D44 — La identidad del fantasma se normalizaba tarde
+
+A.1 pide "normalizar las identidades de fantasmas [...] antes de combinar
+archivos". Lo que había normalizaba el **nombre de la columna resultante**
+(`f.lower()`), no la identidad.
+
+**Por qué no es lo mismo.** Si llegaran `"Pinky"` y `"PINKY"`, el pivot
+generaría dos columnas y al pasar ambas a minúsculas colisionarían entre sí.
+En el paquete recibido los cuatro nombres vienen consistentes —se verificó: 
+exactamente cuatro valores distintos— así que no había daño, pero la propiedad
+que el enunciado pide no estaba implementada.
+
+**Corrección.** `normalizar_identidad` compara sin distinguir mayúsculas ni
+espacios contra `esquema.FANTASMAS` y devuelve el nombre canónico. Una
+identidad que no corresponda a ningún fantasma declarado se informa en
+`ReporteIntegracion.identidades_de_fantasma` y se excluye del pivot, en lugar
+de inventar una columna `fantasmita_x` en silencio.
+
+**Verificación.** Dos pruebas con datos construidos a propósito: tres
+escrituras de Blinky deben caer en una sola columna, y un nombre inventado debe
+reportarse sin pivotarse. Tras el cambio, la Fase 1 produce las mismas 138,234
+filas × 51 columnas: era una corrección defensiva, no un arreglo de cifras.
+
+### D45 — La calidad por fuente también vive en Exploración
+
+B.1 enumera como mínimo de la vista de exploración "dimensiones, tipos,
+frecuencia de valores faltantes y duplicados **por fuente**". Eso estaba en la
+vista Datos, que es donde corresponde por flujo de trabajo, pero no en
+Exploración.
+
+Se agregó a Exploración un bloque compacto con la auditoría de los seis
+archivos, rotulado como el estado previo a la integración, junto al análisis del
+conjunto ya integrado. No es duplicación gratuita: son dos preguntas distintas
+—de dónde venía cada nulo, y cómo quedó el conjunto con el que se entrena— y
+una vez unidas las fuentes en un estado por fila la primera ya no se puede
+responder.
+
+### Repaso del resto
+
+| Requisito del enunciado | Estado |
+| --- | --- |
+| Copia sin modificaciones de las entradas | `data/raw/` nunca se escribe; SHA-256 por archivo |
+| Carga masiva de CSV UTF-8 y JSON | Carpeta o subida de archivos desde la vista Datos |
+| Validar claves, cardinalidades y referencias | 13 indicadores de integridad, todos limpios |
+| Eventos sin producto cartesiano | Agregación acumulada; 138,234 estados antes y después |
+| `partida_id` y `turno` para trazabilidad | Conservados; `partida_id` como metadato, no predictor |
+| Los `-1` no son errores automáticos | Tratados como centinela; 14 casos recuperan información |
+| Parámetros estadísticos solo con entrenamiento | La limpieza es determinista; lo ajustado llega en la fase 3 |
+| Información observable en t únicamente | Campos finales y `semilla_simulacion` nunca se incorporan |
+| Modelo final solo con variables de la interfaz | Verificado automáticamente; falla temprano si no se cumple |
+
+### Estado de las pruebas
+
+```
+119 passed, 0 warnings
+```
+
+Dos más que antes de la revisión: las de normalización de identidades. Y una
+más por la de advertencias, que es la que impide que D43 vuelva a pasar.

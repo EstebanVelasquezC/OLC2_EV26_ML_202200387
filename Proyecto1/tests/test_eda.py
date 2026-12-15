@@ -157,9 +157,9 @@ def test_la_vista_exploracion_renderiza():
 
     assert at.exception == [], [str(e.value)[:200] for e in at.exception]
     encabezados = [s.value for s in at.subheader]
-    for esperado in ("Dimensiones y calidad", "Variable objetivo",
-                     "Variables numéricas", "Correlaciones y redundancias",
-                     "Interpretación"):
+    for esperado in ("Dimensiones y calidad", "Calidad por fuente, antes de integrar",
+                     "Variable objetivo", "Variables numéricas",
+                     "Correlaciones y redundancias", "Interpretación"):
         assert esperado in encabezados, esperado
     metricas = {m.label: m.value for m in at.metric}
     assert metricas["Estados"] == "96,599"

@@ -22,6 +22,7 @@ import streamlit as st
 
 from app import estado as est
 from src import eda
+from src.reportes import tabla_fuentes
 
 matplotlib.use("Agg")
 
@@ -100,6 +101,36 @@ def _dimensiones(train: pd.DataFrame) -> None:
             st.caption("Columnas con faltantes:")
             st.bar_chart(con_faltantes.set_index("columna")["pct_faltantes"],
                          height=260, horizontal=True)
+
+
+def _por_fuente() -> None:
+    """B.1 pide faltantes y duplicados por fuente. Esto mira los archivos tal
+    como llegaron, antes de integrar: una vez unidas las fuentes en un estado
+    por fila ya no se puede saber de cual venia cada nulo."""
+    st.subheader("Calidad por fuente, antes de integrar")
+    st.caption(
+        "Las cifras de arriba describen el conjunto ya integrado y limpio. "
+        "Estas describen los seis archivos como llegaron: es el punto de "
+        "partida contra el que se mide todo lo demás.")
+
+    e = est.procesar(str(est.DIR_RAW_POR_DEFECTO))
+    completa = tabla_fuentes(e.auditoria)
+    compacta = (completa[["fuente", "filas", "duplicados_exactos",
+                          "filas_tras_deduplicar", "colisiones_clave",
+                          "nulos_totales", "violaciones_totales"]]
+                .rename(columns={"duplicados_exactos": "duplicados",
+                                 "filas_tras_deduplicar": "tras dedup.",
+                                 "colisiones_clave": "colisiones",
+                                 "nulos_totales": "nulos",
+                                 "violaciones_totales": "violaciones"}))
+    _tabla(compacta, estirar=True)
+
+    dup = int(completa["duplicados_exactos"].sum())
+    col = int(completa["colisiones_clave"].sum())
+    st.caption(
+        f"{dup:,} filas repetidas enteras y {col} colisiones de clave. "
+        "Que no haya colisiones es lo que permite deduplicar sin decidir cuál "
+        "de dos versiones de la misma clave conservar.")
 
 
 def _objetivo(train: pd.DataFrame) -> None:
@@ -324,6 +355,8 @@ def render() -> None:
 
     st.divider()
     _dimensiones(datos)
+    st.divider()
+    _por_fuente()
     st.divider()
     _objetivo(datos)
     st.divider()

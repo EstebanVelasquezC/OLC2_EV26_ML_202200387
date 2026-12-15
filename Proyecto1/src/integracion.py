@@ -44,6 +44,7 @@ class ReporteIntegracion:
     estados_salida: int = 0
     estados_descartados: int = 0
     uniones_sin_correspondencia: dict = field(default_factory=dict)
+    identidades_de_fantasma: dict = field(default_factory=dict)
     nulos_heredados: dict = field(default_factory=dict)
     columnas: int = 0
     notas: list = field(default_factory=list)
@@ -69,15 +70,36 @@ def deduplicar(df: pd.DataFrame, clave: tuple, nombre: str) -> tuple:
     return out, info
 
 
-def pivotar_fantasmas(ghosts: pd.DataFrame) -> pd.DataFrame:
+def normalizar_identidad(serie: pd.Series) -> tuple:
+    """Lleva la identidad del fantasma a la forma declarada en el diccionario.
+
+    A.1 pide normalizar las identidades antes de combinar. En el paquete
+    recibido los cuatro nombres vienen ya consistentes, pero normalizar el
+    nombre de la columna resultante no es lo mismo que normalizar la
+    identidad: si llegaran "Pinky" y "PINKY", el pivot crearia dos columnas
+    que al pasar a minusculas colisionarian entre si. Se compara sin
+    distinguir mayusculas ni espacios y se devuelve el nombre canonico; lo
+    que no corresponda a ningun fantasma declarado se informa en lugar de
+    pivotarse en silencio.
+    """
+    texto = serie.astype("string").str.strip()
+    canonico = {f.lower(): f for f in esquema.FANTASMAS}
+    normalizada = texto.str.lower().map(canonico)
+    desconocidas = (texto[normalizada.isna() & texto.notna()]
+                    .value_counts().to_dict())
+    return normalizada, desconocidas
+
+
+def pivotar_fantasmas(ghosts: pd.DataFrame) -> tuple:
     """Cuatro filas por estado -> una fila por estado con columnas por fantasma.
 
-    Se usa pivot sobre la identidad del fantasma. Si una identidad faltara en
-    algun estado, su columna queda nula y el imputador de la fase 2 lo trata;
-    no se inventa una posicion.
+    Se usa pivot sobre la identidad del fantasma, ya normalizada. Si una
+    identidad faltara en algun estado, su columna queda nula y el imputador de
+    la fase 2 lo trata; no se inventa una posicion.
     """
     g = ghosts.copy()
-    g["fantasma"] = g["fantasma"].astype(str)
+    g["fantasma"], desconocidas = normalizar_identidad(g["fantasma"])
+    g = g[g["fantasma"].notna()]
 
     piezas = []
     for col, sufijo in (("ghost_x", "x"), ("ghost_y", "y"),
@@ -87,7 +109,8 @@ def pivotar_fantasmas(ghosts: pd.DataFrame) -> pd.DataFrame:
         ancho.columns = [f"{f.lower()}_{sufijo}" for f in ancho.columns]
         piezas.append(ancho)
 
-    return pd.concat(piezas, axis=1).reset_index()
+    ancho = pd.concat(piezas, axis=1).reset_index()
+    return ancho, desconocidas
 
 
 def caracteristicas_eventos(eventos: pd.DataFrame, estados: pd.DataFrame) -> pd.DataFrame:
@@ -230,7 +253,7 @@ def integrar(paquete: Paquete) -> tuple:
 
     base = unir(base, partidas, "partida_id", "sin_atributos_de_partida", "many_to_one")
 
-    fantasmas = pivotar_fantasmas(limpias["ghost_states"])
+    fantasmas, identidades_desconocidas = pivotar_fantasmas(limpias["ghost_states"])
     base = unir(base, fantasmas, ["partida_id", "turno"], "sin_fantasmas", "one_to_one")
 
     meta = limpias["game_metadata"]
@@ -241,6 +264,11 @@ def integrar(paquete: Paquete) -> tuple:
     base = unir(base, ev, ["partida_id", "turno"], "sin_historia_de_eventos", "one_to_one")
 
     rep.uniones_sin_correspondencia = sin_corresp
+    rep.identidades_de_fantasma = identidades_desconocidas
+    if identidades_desconocidas:
+        rep.notas.append(
+            "Identidades de fantasma fuera del diccionario, excluidas del "
+            f"pivot: {identidades_desconocidas}.")
     # Nulos heredados: la clave si tuvo correspondencia, pero el valor de
     # origen venia vacio. Es trabajo de la fase 2, no un fallo de integracion.
     rep.nulos_heredados = {

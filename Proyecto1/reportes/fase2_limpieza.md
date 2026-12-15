@@ -64,6 +64,7 @@ variable antes y despues de la limpieza determinista.
 - Los valores imposibles se marcan como faltantes en lugar de descartar la fila: un estado con un campo corrupto conserva correctas las demas columnas, y el imputador hace falta igual para los nulos legitimos.
 - Ninguna operacion de este modulo ajusta parametros a partir de los datos, asi que aplicarla sobre el conjunto completo no produce fuga. La imputacion, el escalado y la codificacion van dentro del Pipeline, que se ajusta solo con entrenamiento.
 - `dist_pildora`: 499 centinelas -1 separados en la bandera `sin_pildora` (no quedan pildoras en el mapa), con la distancia puesta a nulo. No es un dato ausente sino un hecho del juego; imputarlo inventaria una distancia a un recurso que ya no existe.
+- Reconstruccion por identidad: vidas 1,658, pildoras_restantes 3,455, comida_restante 1,658. El total de cada identidad sale del estado o de maze_layouts.json, nunca de una estadistica del conjunto, asi que no hay fuga.
 
 ## 4. Que NO hace esta etapa
 

@@ -20,6 +20,7 @@ import pandas as pd                      # noqa: E402
 
 from src import auditoria as aud          # noqa: E402
 from src import carga, laberinto, limpieza, particiones, reportes  # noqa: E402
+from src import caracteristicas, seleccion  # noqa: E402
 from src import integracion  # noqa: E402
 
 
@@ -75,11 +76,11 @@ def fase2(cfg: dict) -> int:
         print("No existe el dataset integrado. Ejecute antes: python ejecutar.py fase1")
         return 1
 
-    print("[1/5] Cargando el dataset integrado...")
+    print("[1/7] Cargando el dataset integrado...")
     dataset = pd.read_parquet(origen)
     print(f"      {len(dataset):,} filas x {len(dataset.columns)} columnas")
 
-    print("[2/5] Limpiando (normalizacion, formatos, dominios, centinelas)...")
+    print("[2/7] Limpiando (normalizacion, formatos, dominios, centinelas)...")
     limpio, rep = limpieza.limpiar(dataset)
     t = rep.tabla()
     print(f"      violaciones de dominio: {int(t['violaciones_antes'].sum()):,}"
@@ -88,7 +89,7 @@ def fase2(cfg: dict) -> int:
     for bandera, col, _motivo, cuantos in rep.banderas_creadas:
         print(f"      bandera {bandera}: {cuantos:,} centinelas separados de {col}")
 
-    print("[3/5] Reconstruyendo faltantes por identidad...")
+    print("[3/7] Reconstruyendo faltantes por identidad...")
     laberintos = laberinto.cargar(str(RAIZ / rutas["raw"]))
     incumplidas = limpieza.verificar_identidades(limpio, laberintos)
     malas = int(incumplidas["incumplimientos"].sum())
@@ -111,12 +112,12 @@ def fase2(cfg: dict) -> int:
     limpio.to_parquet(destino, index=False)
     print(f"      guardado en {destino.relative_to(RAIZ)}")
 
-    print("[4/5] Escribiendo el reporte antes/despues...")
+    print("[4/7] Escribiendo el reporte antes/despues...")
     salidas = reportes.escribir_limpieza(rep, RAIZ / rutas["reportes"])
     for k, v in salidas.items():
         print(f"      {k}: {Path(v).relative_to(RAIZ)}")
 
-    print("[5/5] Particionando por partida completa...")
+    print("[5/7] Particionando por partida completa...")
     asignacion, rep_part = particiones.dividir(
         limpio, cfg["semilla"], cfg["particiones"])
     if rep_part.solapamientos:
@@ -132,6 +133,38 @@ def fase2(cfg: dict) -> int:
     print(f"      congelado en {ruta_part.relative_to(RAIZ)}")
     salidas = reportes.escribir_particion(rep_part, asignacion,
                                           RAIZ / rutas["reportes"])
+    for k, v in salidas.items():
+        print(f"      {k}: {Path(v).relative_to(RAIZ)}")
+
+    print("[6/7] Construyendo caracteristicas (Manhattan y BFS)...")
+    constructor = caracteristicas.ConstructorCaracteristicas(laberintos)
+    con_caract = constructor.transform(limpio)
+    nuevas = constructor.columnas_creadas()
+    print(f"      {len(nuevas)} variables nuevas; dataset {con_caract.shape[1]} columnas")
+
+    conjuntos = particiones.aplicar(con_caract, asignacion)
+    train = conjuntos["entrenamiento"]
+    comparacion = caracteristicas.comparar_manhattan_bfs(train)
+    gana_bfs = int((comparacion["gana"] == "BFS").sum())
+    print(f"      Manhattan vs BFS: gana BFS en {gana_bfs} de {len(comparacion)} comparaciones")
+
+    ruta_car = RAIZ / rutas["processed"] / "estados_con_caracteristicas.parquet"
+    con_caract.to_parquet(ruta_car, index=False)
+    print(f"      guardado en {ruta_car.relative_to(RAIZ)}")
+
+    print("[7/7] Seleccionando caracteristicas sobre entrenamiento...")
+    rep_sel = seleccion.seleccionar(train, semilla=cfg["semilla"])
+    print(f"      conservadas {len(rep_sel.conservadas)}; descartadas "
+          f"{sum(len(v) for v in rep_sel.descartadas.values())}")
+    for cat, cols in rep_sel.descartadas.items():
+        if cols:
+            print(f"        por {cat}: {len(cols)}")
+    ruta_sel = RAIZ / rutas["processed"] / "seleccion.parquet"
+    pd.DataFrame({"columna": rep_sel.conservadas}).to_parquet(ruta_sel, index=False)
+    print(f"      congelado en {ruta_sel.relative_to(RAIZ)}")
+
+    salidas = reportes.escribir_caracteristicas(
+        train, constructor, comparacion, rep_sel, RAIZ / rutas["reportes"])
     for k, v in salidas.items():
         print(f"      {k}: {Path(v).relative_to(RAIZ)}")
 
