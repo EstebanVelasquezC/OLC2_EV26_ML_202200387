@@ -62,6 +62,18 @@ a un estado por fila. Produce:
 
 La corrida completa toma entre 6 y 8 segundos.
 
+```bash
+python ejecutar.py fase2
+```
+
+Limpia el dataset integrado y produce el reporte antes/después.
+
+| Salida | Contenido |
+| --- | --- |
+| `data/processed/estados_limpios.parquet` | 138,234 filas × 52 columnas, sin violaciones de dominio |
+| `reportes/fase2_limpieza.md` | Reporte antes/después por variable |
+| `reportes/fase2_limpieza_antes_despues.csv` | El mismo detalle en formato tabular |
+
 ## Interfaz
 
 ```bash
@@ -89,6 +101,7 @@ python -m pytest tests/ -q
 | `tests/test_dominios.py` | Validador de dominios, centinelas y formatos mixtos |
 | `tests/test_integracion.py` | Deduplicación, pivote de fantasmas, uniones y ausencia de información futura |
 | `tests/test_app.py` | La interfaz arranca, muestra las cifras correctas y reporta errores de carga sin interrumpirse |
+| `tests/test_limpieza.py` | Limpieza determinista, ausencia de parámetros ajustados a los datos, centinelas y extremos válidos |
 
 ## Estructura
 
@@ -97,6 +110,7 @@ src/esquema.py        DICCIONARIO.md traducido a dominios verificables
 src/carga.py          carga masiva con validación estructural y hashes SHA-256
 src/auditoria.py      auditoría por fuente, integridad referencial, coordenadas
 src/integracion.py    deduplicación, formato ancho de fantasmas, eventos acumulados
+src/limpieza.py       normalización, formatos mixtos, dominios y centinelas
 src/reportes.py       reportes en Markdown y CSV
 app/main.py           interfaz Streamlit y navegación entre vistas
 app/estado.py         carga cacheada compartida por las vistas
@@ -104,6 +118,7 @@ app/vistas/datos.py   vista Datos
 ejecutar.py           punto de entrada por línea de comandos
 config/config.yaml    semilla, rutas, proporciones de partición, pliegues de CV
 docs/bitacora.md      decisiones de desarrollo con su justificación y conteos
+docs/manual_tecnico.md  el porqué de cada decisión, organizado por criterio de rúbrica
 ```
 
 ## Estado del proyecto
@@ -111,7 +126,7 @@ docs/bitacora.md      decisiones de desarrollo con su justificación y conteos
 | Fase | Estado |
 | --- | --- |
 | 1 · Carga, auditoría, integración y vista Datos | completa |
-| 2 · Limpieza, EDA, características y particiones | pendiente |
+| 2 · Limpieza, EDA, características y particiones | limpieza completa; particiones, EDA y características pendientes |
 | 3 · Entrenamiento y ajuste de los tres modelos | pendiente |
 | 4 · Evaluación, interfaz y persistencia | pendiente |
 | 5 · Pruebas, documentación y Release | pendiente |

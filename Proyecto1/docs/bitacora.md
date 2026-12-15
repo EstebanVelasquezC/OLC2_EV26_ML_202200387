@@ -386,3 +386,129 @@ refactorizar.
 Todos los criterios de cierre cumplidos. Lo que queda del requisito A.2
 —tratamiento justificado de los defectos y reporte antes/después— es trabajo
 de la Fase 2 por diseño, no un pendiente de esta.
+
+---
+
+## 2026-12-14 · Fase 2 — Limpieza determinista
+
+### Qué se hizo
+
+`src/limpieza.py` y el reporte antes/después. Se ejecuta con
+`python ejecutar.py fase2`. 82,634 violaciones de dominio quedan en 0 sin
+descartar una sola fila. Catorce pruebas nuevas; la suite pasa a 55.
+
+### D22 — La frontera entre lo determinista y lo que ajusta parámetros
+
+**Decisión.** En `limpieza.py` vive solo lo que no mira la distribución de los
+datos: normalizar categorías, corregir erratas, extraer el número de `"5
+turnos"`, traducir `"Sí"` a `1`, marcar imposibles como faltantes, separar el
+centinela. La imputación, el escalado y la codificación **no** están aquí: van
+dentro del `Pipeline` de scikit-learn.
+
+**Por qué.** Ninguna operación de este módulo ajusta un parámetro a partir de
+los datos, así que el resultado de limpiar una fila no depende de las demás.
+Esa propiedad es la que permite aplicar esta etapa sobre el conjunto completo
+**antes** de particionar sin cometer fuga. Imputar aquí, en cambio, usaría la
+mediana del conjunto entero —validación y prueba incluidas— y es la fuga más
+común y más difícil de detectar a simple vista.
+
+`test_la_limpieza_no_ajusta_parametros_a_los_datos` lo verifica: limpia una
+muestra de 3,000 filas por separado y comprueba que da exactamente el mismo
+resultado que limpiar el total. Si alguna operación usara una estadística
+global, la prueba fallaría.
+
+### D23 — Los valores imposibles se marcan como faltantes, no se descartan
+
+**Decisión.** Un valor fuera del dominio declarado pasa a nulo; la fila se
+conserva.
+
+**Por qué.** Un estado con `vidas = -5` tiene correctas las otras cincuenta
+columnas, y descartarlo perdería esa información. Además el imputador hace
+falta igual para los 27,824 nulos legítimos del paquete, así que tratar los
+imposibles como faltantes no agrega maquinaria nueva. Son 16,932 valores
+marcados sobre 138,234 filas.
+
+### D24 — Las categorías se normalizan contra el dominio, no con reglas a mano
+
+**Decisión.** La comparación es insensible a mayúsculas contra el dominio
+declarado en `esquema.py`, y el valor se reemplaza por la forma canónica del
+diccionario.
+
+**Por qué.** La alternativa era decidir columna por columna si va en minúsculas
+o mayúsculas, y eso se equivoca: `estrategia` es minúscula (`evasivo`) pero
+`direccion` es mayúscula (`N`, `S`, `O`, `E`). Comparando contra el dominio, la
+forma correcta la dicta el diccionario y no hay reglas sueltas que mantener.
+Son 53,678 categorías normalizadas.
+
+Las erratas (`nomral`, `vulnreable`) se corrigen **antes** de comparar. Si no,
+caerían como categoría inválida y se perdería un dato recuperable.
+
+### D25 — No confundir un extremo válido con un error
+
+**Decisión.** Solo se marca lo que cae fuera del dominio **declarado**. Las
+columnas sin máximo declarado (`dist_min_registrada`, `puntuacion`,
+`comida_restante`) conservan sus valores altos.
+
+**Por qué.** El LEEME advierte expresamente: *"No confunda un valor extremo
+válido con un error."* Un umbral estadístico propio (descartar más allá de tres
+desviaciones, por ejemplo) habría borrado datos legítimos y además habría
+introducido un parámetro ajustado a los datos, rompiendo D22.
+`test_no_marca_como_error_un_extremo_valido` fija el invariante.
+
+### D26 — `dist_comida` no tiene ni un centinela: no se crea la bandera
+
+**Hallazgo.** El valor `-1` **no aparece ni una vez** en `dist_comida`, y
+`comida_restante == 0` tampoco ocurre en ninguna de las 1,530 partidas. Ninguna
+partida llega a limpiar el mapa de comida.
+
+**Decisión.** No se crea la bandera `sin_comida`.
+
+**Por qué.** Sería una columna constante en cero: no aporta información y solo
+agrega ruido a la selección de características. El centinela sigue declarado en
+el código por si el conjunto privado sí lo trae, y en ese caso la bandera se
+crea sola.
+
+### D27 — El centinela de `dist_pildora` es coherente, y recupera información
+
+**Hallazgo.** 499 estados con `-1`: 493 escritos como número y 6 como
+`"-1 bloques"`. Esos 6 se habrían perdido si el parseo del sufijo no corriera
+antes de leer el centinela.
+
+**Verificación.** De los 499, los 485 que tienen `pildoras_restantes` conocido
+valen todos 0, y hay **cero** casos contrarios (`pildoras_restantes == 0` sin
+centinela). En los 14 restantes `pildoras_restantes` es nulo, de modo que el
+centinela **recupera** información que el nulo escondía.
+
+**Por qué importa.** Es el argumento concreto de por qué tratar `-1` como dato
+ausente habría sido un error: no es ruido, es un hecho del juego verificable
+contra otra columna. `test_el_centinela_es_coherente_con_las_pildoras_restantes`
+lo deja probado.
+
+### Resultado
+
+| Operación | Valores |
+| --- | --- |
+| Categorías normalizadas | 53,678 |
+| Números recuperados de formatos mixtos | 6,495 |
+| Booleanos textuales traducidos | 5,529 |
+| Centinelas separados en bandera | 499 |
+| Imposibles marcados como faltantes | 16,932 |
+| **Violaciones de dominio** | **82,634 → 0** |
+| Filas descartadas | 0 |
+| Nulos que ya venían en el paquete | 27,824 |
+
+### Estado de las pruebas
+
+```
+55 passed
+  tests/test_carga.py        13
+  tests/test_dominios.py      9
+  tests/test_integracion.py  12
+  tests/test_app.py           7
+  tests/test_limpieza.py     14  limpieza, ausencia de fuga y centinelas
+```
+
+### Siguiente
+
+Particiones 70/15/15 por partida completa, con semilla fija, congeladas para
+que las cuatro etapas experimentales se comparen sobre las mismas particiones.

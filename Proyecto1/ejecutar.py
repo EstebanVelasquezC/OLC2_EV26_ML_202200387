@@ -16,8 +16,10 @@ import yaml
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
+import pandas as pd                      # noqa: E402
+
 from src import auditoria as aud          # noqa: E402
-from src import carga, integracion, reportes   # noqa: E402
+from src import carga, integracion, limpieza, reportes   # noqa: E402
 
 
 def cargar_config(ruta: Path) -> dict:
@@ -63,14 +65,50 @@ def fase1(cfg: dict) -> int:
     return 0
 
 
+def fase2(cfg: dict) -> int:
+    t0 = time.perf_counter()
+    rutas = cfg["rutas"]
+
+    origen = RAIZ / rutas["interim"] / "estados_integrados.parquet"
+    if not origen.exists():
+        print("No existe el dataset integrado. Ejecute antes: python ejecutar.py fase1")
+        return 1
+
+    print("[1/3] Cargando el dataset integrado...")
+    dataset = pd.read_parquet(origen)
+    print(f"      {len(dataset):,} filas x {len(dataset.columns)} columnas")
+
+    print("[2/3] Limpiando (normalizacion, formatos, dominios, centinelas)...")
+    limpio, rep = limpieza.limpiar(dataset)
+    t = rep.tabla()
+    print(f"      violaciones de dominio: {int(t['violaciones_antes'].sum()):,}"
+          f" -> {int(t['violaciones_despues'].sum()):,}")
+    print(f"      filas conservadas: {len(limpio):,} de {len(dataset):,}")
+    for bandera, col, _motivo, cuantos in rep.banderas_creadas:
+        print(f"      bandera {bandera}: {cuantos:,} centinelas separados de {col}")
+
+    destino = RAIZ / rutas["processed"] / "estados_limpios.parquet"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    limpio.to_parquet(destino, index=False)
+    print(f"      guardado en {destino.relative_to(RAIZ)}")
+
+    print("[3/3] Escribiendo el reporte antes/despues...")
+    salidas = reportes.escribir_limpieza(rep, RAIZ / rutas["reportes"])
+    for k, v in salidas.items():
+        print(f"      {k}: {Path(v).relative_to(RAIZ)}")
+
+    print(f"\nFase 2 (limpieza) completada en {time.perf_counter() - t0:.1f} s")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="GhostPredict - OLC2 Proyecto 1")
-    ap.add_argument("etapa", choices=["fase1"])
+    ap.add_argument("etapa", choices=["fase1", "fase2"])
     ap.add_argument("--config", default="config/config.yaml")
     args = ap.parse_args()
 
     cfg = cargar_config(RAIZ / args.config)
-    return {"fase1": fase1}[args.etapa](cfg)
+    return {"fase1": fase1, "fase2": fase2}[args.etapa](cfg)
 
 
 if __name__ == "__main__":

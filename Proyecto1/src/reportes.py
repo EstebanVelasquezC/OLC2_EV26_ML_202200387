@@ -159,6 +159,68 @@ def reporte_markdown(auditoria: dict, integracion) -> str:
     return "\n".join(p) + "\n"
 
 
+def reporte_limpieza_markdown(rep) -> str:
+    """Reporte antes/despues de la limpieza (rubrica: 1 punto directo)."""
+    t = rep.tabla()
+    tocadas = t[(t[["corregidos_formato", "corregidos_categoria",
+                    "corregidos_booleano", "centinelas_separados",
+                    "marcados_faltantes"]].sum(axis=1) > 0)]
+
+    p = ["# Reporte antes/despues de limpieza - Fase 2",
+         "",
+         "Generado por `python ejecutar.py fase2`. Compara el estado de cada",
+         "variable antes y despues de la limpieza determinista.",
+         "",
+         "## 1. Resumen",
+         "",
+         f"- Filas: {rep.filas:,} (ninguna descartada)",
+         f"- Columnas con algo que reportar: {len(t)}",
+         f"- Columnas efectivamente corregidas: {len(tocadas)}",
+         f"- Violaciones de dominio antes: {int(t['violaciones_antes'].sum()):,}",
+         f"- Violaciones de dominio despues: {int(t['violaciones_despues'].sum()):,}",
+         f"- Valores recuperados de formatos mixtos: {int(t['corregidos_formato'].sum()):,}",
+         f"- Categorias normalizadas: {int(t['corregidos_categoria'].sum()):,}",
+         f"- Booleanos textuales traducidos: {int(t['corregidos_booleano'].sum()):,}",
+         f"- Centinelas separados en bandera: {int(t['centinelas_separados'].sum()):,}",
+         f"- Valores imposibles marcados como faltantes: {int(t['marcados_faltantes'].sum()):,}",
+         "",
+         "## 2. Detalle por variable",
+         "",
+         "`nulos_antes` cuenta los valores que ya venian vacios; "
+         "`marcados_faltantes` son los imposibles que la limpieza convirtio en "
+         "nulos. Se cuentan aparte porque tienen origen distinto.",
+         "",
+         _md_tabla(t),
+         "## 3. Criterios aplicados",
+         ""]
+    p += [f"- {n}" for n in rep.notas]
+    p += ["",
+          "## 4. Que NO hace esta etapa",
+          "",
+          "- No imputa, no escala y no codifica: esas operaciones ajustan "
+          "parametros a partir de los datos y van dentro del Pipeline, que se "
+          "ajusta solo con el conjunto de entrenamiento.",
+          "- No descarta filas.",
+          "- No toca la etiqueta `pierde_vida` ni las claves.",
+          "- No marca como error un valor extremo que el diccionario admite: "
+          "solo se corrige lo que cae fuera del dominio declarado.",
+          ""]
+    return "\n".join(p) + "\n"
+
+
+def escribir_limpieza(rep, dir_reportes: str | Path) -> dict:
+    d = Path(dir_reportes)
+    d.mkdir(parents=True, exist_ok=True)
+    salidas = {}
+    (d / "fase2_limpieza.md").write_text(reporte_limpieza_markdown(rep),
+                                         encoding="utf-8")
+    salidas["markdown"] = d / "fase2_limpieza.md"
+    rep.tabla().to_csv(d / "fase2_limpieza_antes_despues.csv",
+                       index=False, encoding="utf-8")
+    salidas["csv"] = d / "fase2_limpieza_antes_despues.csv"
+    return salidas
+
+
 def escribir(auditoria: dict, integracion, dir_reportes: str | Path) -> dict:
     d = Path(dir_reportes)
     d.mkdir(parents=True, exist_ok=True)
