@@ -1449,3 +1449,158 @@ forma consistente con las distancias que el modelo sí observa. Curiosamente
 144 passed
   tests/test_persistencia.py  13  inferencia, orden de variables, umbral y errores
 ```
+
+---
+
+## 2026-12-15 · Fase 4 — Las tres vistas restantes y la exportación
+
+Entrenamiento, Evaluación y Predicción operativas; las cinco vistas mínimas de
+D.1 existen y se renderizan. Exportación a PDF. Treinta pruebas nuevas; la suite
+pasa a 174.
+
+### D61 — Las reglas de coherencia se midieron, no se inventaron
+
+D pide validar coherencia, pero no dice cuál. Era fácil escribir reglas de
+sentido común y acabar siendo más estricto que el propio simulador, rechazando
+estados que él sí produce. Así que medí cada candidata sobre los 138,234 estados
+antes de escribirla:
+
+| Regla candidata | Contraejemplos observados | Decisión |
+| --- | --- | --- |
+| Pac-Man no comparte celda con fantasma **no** vulnerable | 0 de 60 coincidencias | **Error** |
+| Pac-Man sí puede compartir con uno vulnerable | 60 casos reales | Permitido |
+| `poder_activo=1` ⟺ algún fantasma vulnerable | 0 en ambos sentidos | **Error** |
+| `tiempo_poder>0` ⟺ `poder_activo=1` | 0 en ambos sentidos | **Error** |
+| `dist_pildora=-1` ⟹ `pildoras_restantes=0` | 0 contradicciones en 485 casos | **Error** |
+| `comida_restante` ≤ comida del mapa | — (sale del laberinto) | **Error** |
+| Fantasmas comparten celda entre sí | 9,010 pares | Permitido |
+| `comida_restante=0` ⟹ `dist_comida=-1` | ningún estado llega a 0 | **Advertencia** |
+
+La última es la que más me importa: es razonamiento, no evidencia. Ninguna
+partida limpia el mapa, así que los datos no pueden respaldarla. Queda como
+advertencia y no como error, porque bloquear una predicción por una regla que
+nadie verificó sería inventar un requisito.
+
+`test_ninguna_regla_contradice_los_datos_observados` recorre 300 estados reales
+y exige que la validación los acepte todos. Es la prueba que impide que una
+regla futura sea más estricta que la realidad.
+
+### D62 — El laberinto no se leía, y solo se vio mirándolo
+
+La rejilla de 195 botones pasaba todas las aserciones: 195 botones, sin
+excepciones, las derivadas correctas. Tomé una captura y el laberinto era
+**ilegible**: todas las celdas idénticas, paredes indistinguibles del pasillo,
+los personajes invisibles.
+
+Dos causas, las dos encontradas inspeccionando el DOM renderizado en lugar de
+suponerlo:
+
+1. **La columna 15 no cabía** y Streamlit la envolvía a una fila propia
+   estirada, rompiendo la rejilla. Se arregló con `flex-wrap: nowrap` y dándole
+   más ancho a la columna del laberinto (5/8 en vez de 3/5).
+2. **El CSS de las paredes no alcanzaba al botón.** Yo apuntaba a
+   `.stButton > button`, pero al usar `help=` Streamlit envuelve el botón en un
+   `.stTooltipHoverTarget` y esa jerarquía deja de existir. El selector correcto
+   es `button[data-testid^="stBaseButton"]`. Lo supe volcando el `outerHTML` de
+   una celda, no adivinando.
+
+Los personajes se distinguen por color usando markdown en la etiqueta del botón
+(`:orange[**P**]`), que es lo único que permite pintar una celda concreta: el
+CSS no puede alcanzar un botón individual de la rejilla.
+
+**La lección, otra vez la misma:** las aserciones comprobaban que los elementos
+existieran, no que se vieran. Para una interfaz eso no alcanza.
+
+### D63 — Qué se pregunta y qué se deriva
+
+Tres variables no se piden: `movimientos_validos`, `dist_min_registrada` y
+`fantasmas_cercanos`. El estado ya las determina, y pedirlas permitiría
+introducir un número que contradiga las posiciones recién colocadas, que es
+exactamente la incoherencia que D manda validar.
+
+D lo autoriza: "si el modelo utiliza distancias a recursos, proporcionar
+posiciones o campos válidos para calcularlas". Las tres se verificaron contra
+los datos observados antes de derivarlas:
+
+| Derivada | Coincide con lo observado |
+| --- | --- |
+| `movimientos_validos` = vecinos transitables | 100.00% |
+| `fantasmas_cercanos` = fantasmas a BFS ≤ 4 | 98.07% |
+| `dist_min_registrada` = BFS al más cercano | 95.67% |
+
+`poder_activo` tampoco se pide: se deriva de `tiempo_poder`, porque en los datos
+las dos cosas siempre van juntas.
+
+### D64 — Dos campos permitían construir estados inválidos
+
+`agresividad` y `prob_mov_fantasma` son dominios `conjunto_num`: admiten tres
+valores concretos cada uno (0.55/0.75/0.95 y 0.5/0.7/0.9). Los había puesto como
+campos numéricos con paso 0.05, que dejaban escribir 0.60. La validación lo
+atrapaba, pero es mejor no ofrecer el valor inválido: ahora son listas
+desplegables. El control se elige por el **tipo** de dominio declarado, así que
+cualquier `conjunto_num` futuro sale bien solo.
+
+También faltaba declarar el dominio de las columnas que construimos nosotros
+—`ev_turnos_desde_muerte`, `sin_pildora` y las acumuladas de eventos—, que por
+no estar en el diccionario no se validaban en absoluto. Ahora están, con sus
+límites tomados de lo observado.
+
+### D65 — La vista Entrenamiento: leer y ejecutar
+
+C.1 pide **mostrar** configuración, semilla, tiempo y resultados. La vista hace
+dos cosas distintas a propósito:
+
+- **lee** `experimentos/registro.csv`, las 21 configuraciones con su semilla y
+  sus tiempos, que es la evidencia de lo ya corrido;
+- **ejecuta** un entrenamiento puntual de la configuración que el usuario elija,
+  con barra de progreso.
+
+Lo segundo importa porque el enunciado advierte que no se evalúa funcionalidad
+que solo se describa sin evidencia ejecutable. Reentrenar las 21 desde el
+navegador serían 15–20 minutos y bloquearía la sesión; una sola configuración
+tarda segundos y demuestra lo mismo.
+
+### D66 — La vista Evaluación lee, no recalcula
+
+Muestra lo que `ejecutar.py fase4` ya calculó, y no recalcula las métricas de
+prueba en cada recarga. Es deliberado: la prueba se evalúa una sola vez, y una
+vista que la recalculara invitaría a mirarla repetidamente, que es justo lo que
+reservarla pretende evitar.
+
+Incluye las cinco métricas frente a la base mayoritaria, la matriz de confusión
+con la interpretación de cada tipo de error, la distribución de clases, el
+barrido de umbral con su gráfica, la tabla de los tres modelos por las cuatro
+etapas, el análisis de errores por mapa y estrategia, y descarga de cada tabla
+en CSV más el reporte en PDF.
+
+### D67 — Exportación a PDF
+
+`src/pdf.py` con reportlab, que el enunciado nombra entre las bibliotecas
+permitidas. El PDF se arma con los **mismos objetos** que los CSV, no
+releyéndolos: así las dos exportaciones no pueden divergir.
+
+Dos defectos que se vieron al abrirlo: la semilla salía como «20,262,026» porque
+el formateador aplicaba separador de miles a todo entero grande, y dos
+encabezados se encimaban. Corregidos con una lista de columnas que son
+identificadores y no cantidades, y abreviando los encabezados largos.
+
+### Cordura del modelo sobre estados construidos a mano
+
+| Estado | Probabilidad |
+| --- | --- |
+| Inicial, fantasmas lejos (BFS 14) | 1.6% |
+| Un fantasma a una celda | 63.8% |
+| El mismo fantasma, pero vulnerable | 34.4% |
+| Los cuatro encima, una vida | 94.0% |
+
+El riesgo sube al acercarse una amenaza y baja si esa amenaza está vulnerable.
+Es consistente con la mecánica del juego y está fijado en
+`test_el_riesgo_sube_al_acercarse_un_fantasma_y_baja_si_es_vulnerable`.
+
+### Estado de las pruebas
+
+```
+174 passed
+  tests/test_prediccion.py  23  dominios, coherencia medida, derivadas y cordura
+  tests/test_app.py        +7  las cinco vistas renderizan; el PDF existe
+```

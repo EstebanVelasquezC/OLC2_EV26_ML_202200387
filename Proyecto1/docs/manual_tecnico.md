@@ -39,8 +39,8 @@ que atraviesa todo el diseño.
 | Entrenamiento de modelos | 5 | Completo: tres clasificadores, 21 configuraciones registradas con semilla y tiempo |
 | Evaluación e hiperparámetros | 6 | Completo: cinco métricas, matriz de confusión, umbral justificado en validación, cuatro etapas y análisis de errores por mapa y estrategia |
 | Generalización y fuga | 4 | Completo: particiones agrupadas, transformaciones sin fuga verificadas, exclusión de datos futuros y prueba interna sin reajuste |
-| Interfaz gráfica | 4 | Vistas Datos y Exploración operativas; faltan Entrenamiento, Evaluación y Predicción |
-| Persistencia y documentación | 3 | Modelo persistido con toda su cadena, README y este manual; falta el manual de usuario y la exportación PDF |
+| Interfaz gráfica | 4 | Completo: las cinco vistas mínimas operativas, con laberinto interactivo y validación que impide predecir estados inválidos |
+| Persistencia y documentación | 3 | Modelo persistido, exportación CSV y PDF, README y este manual; falta el manual de usuario |
 
 Las secciones 3 a 7 documentan lo construido. La sección 9 enumera lo pendiente
 con su justificación de orden.
@@ -824,6 +824,96 @@ diagnosticar.
 
 ---
 
+## 5H. La interfaz: las cinco vistas
+
+### 5H.1 Qué hace cada una
+
+| Vista | Contenido |
+| --- | --- |
+| Datos | Carga del paquete, validación estructural, SHA-256, calidad por fuente, integridad referencial y resumen de integración |
+| Exploración | Estadísticas, calidad por fuente antes de integrar, distribución del objetivo, descriptivas, correlaciones, categorías e interpretación |
+| Entrenamiento | Registro de las 21 configuraciones con semilla y tiempos, tabla de las cuatro etapas, y entrenamiento en vivo de una configuración |
+| Evaluación | Métricas frente a la base mayoritaria, matriz de confusión interpretada, distribución de clases, barrido de umbral, etapas, errores por mapa y estrategia, y exportación |
+| Predicción | Laberinto interactivo de 15×13, estado editable, validación y resultado |
+
+La vista Entrenamiento **lee** el registro y además **ejecuta** un
+entrenamiento puntual con barra de progreso: el enunciado advierte que no se
+evalúa funcionalidad que solo se describa sin evidencia ejecutable, y reentrenar
+las 21 configuraciones desde el navegador serían 15–20 minutos.
+
+La vista Evaluación lee lo que `ejecutar.py fase4` calculó y no recalcula las
+métricas de prueba en cada recarga. Es deliberado: la prueba se evalúa una sola
+vez, y una vista que la recalculara invitaría a mirarla repetidamente.
+
+### 5H.2 Las reglas de coherencia se midieron antes de escribirlas
+
+D pide validar coherencia pero no dice cuál. El riesgo era ser más estricto que
+el propio simulador y rechazar estados que él sí produce. Cada regla candidata
+se midió sobre los 138,234 estados:
+
+| Regla | Contraejemplos | Decisión |
+| --- | --- | --- |
+| Pac-Man no comparte celda con fantasma no vulnerable | 0 de 60 coincidencias | Error |
+| Pac-Man sí puede compartir con uno vulnerable | 60 casos reales | Permitido |
+| `poder_activo=1` ⟺ algún fantasma vulnerable | 0 en ambos sentidos | Error |
+| `tiempo_poder>0` ⟺ `poder_activo=1` | 0 en ambos sentidos | Error |
+| `dist_pildora=-1` ⟹ `pildoras_restantes=0` | 0 en 485 casos | Error |
+| `comida_restante` ≤ comida del mapa | sale del laberinto | Error |
+| Fantasmas comparten celda entre sí | 9,010 pares | Permitido |
+| `comida_restante=0` ⟹ `dist_comida=-1` | ningún estado llega a 0 | Advertencia |
+
+La última es razonamiento y no evidencia: ninguna partida limpia el mapa, así
+que los datos no pueden respaldarla. Queda como advertencia, no como error.
+`test_ninguna_regla_contradice_los_datos_observados` recorre 300 estados reales
+y exige que la validación los acepte todos.
+
+### 5H.3 Qué se pregunta y qué se deriva
+
+`movimientos_validos`, `dist_min_registrada` y `fantasmas_cercanos` no se piden:
+el estado ya las determina, y pedirlas permitiría introducir un número que
+contradiga las posiciones colocadas. D lo autoriza expresamente al permitir
+"proporcionar posiciones o campos válidos para calcularlas". Las tres se
+verificaron contra lo observado: coinciden en 100.00%, 98.07% y 95.67%
+respectivamente. `poder_activo` se deriva de `tiempo_poder` por la misma razón.
+
+Los controles se eligen por el **tipo** de dominio declarado en el diccionario:
+un `conjunto_num` produce una lista desplegable con sus valores admitidos, un
+`categorico` otra, y un `entero` un campo numérico con los límites del dominio.
+Así la interfaz no puede ofrecer un valor fuera de dominio.
+
+### 5H.4 El laberinto
+
+Rejilla de 15×13 botones. Las paredes van deshabilitadas, de modo que una celda
+no transitable no se puede seleccionar: la primera validación es la propia
+interfaz. Aun así `validacion.revisar` vuelve a comprobarlo, porque el estado
+también puede llegar por coordenadas.
+
+Dos detalles de implementación que costaron encontrarse y que solo se vieron
+mirando la página renderizada:
+
+- Sin `flex-wrap: nowrap`, la columna 15 no cabe en el ancho disponible y
+  Streamlit la envuelve a una fila propia estirada, rompiendo la rejilla.
+- El CSS de las paredes debe apuntar a `button[data-testid^="stBaseButton"]` y
+  no a `.stButton > button`: al usar `help=` en el botón, Streamlit lo envuelve
+  en un `.stTooltipHoverTarget` y esa jerarquía deja de existir.
+
+Los personajes se distinguen por color usando markdown en la etiqueta del botón,
+que es lo único que permite pintar una celda concreta.
+
+### 5H.5 Cordura del modelo sobre estados construidos a mano
+
+| Estado | Probabilidad |
+| --- | --- |
+| Inicial, fantasmas lejos (BFS 14) | 1.6% |
+| Un fantasma a una celda | 63.8% |
+| El mismo fantasma, pero vulnerable | 34.4% |
+| Los cuatro encima, una vida | 94.0% |
+
+El riesgo sube al acercarse una amenaza y baja si está vulnerable, de forma
+consistente con la mecánica del juego.
+
+---
+
 ## 6. Prevención de fuga de información
 
 ### 6.1 Campos excluidos del dataset
@@ -918,7 +1008,7 @@ una de las pendientes.
 
 ## 8. Verificación automatizada
 
-144 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
+174 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
 describa sin evidencia ejecutable, de modo que las afirmaciones de este manual
 están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 
@@ -937,6 +1027,7 @@ están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 | `test_seleccion.py` | 11 | Fuga, suministrabilidad desde la interfaz y evidencia cuantitativa |
 | `test_experimentos.py` | 12 | Ajuste sin fuga, particiones constantes, base mayoritaria y reproducibilidad |
 | `test_persistencia.py` | 13 | Inferencia sin reentrenar, orden de variables, umbral persistido y análisis de errores |
+| `test_prediccion.py` | 23 | Dominios, coherencia medida contra los datos, derivadas y cordura del modelo |
 
 Las tres pruebas que respaldan los puntos más disputables de la rúbrica son
 `test_la_integracion_no_multiplica_observaciones`,
@@ -984,7 +1075,7 @@ python -m venv .venv
 pip install -r requirements.txt
 python ejecutar.py fase1      # carga, auditoría e integración (~8 s)
 python ejecutar.py fase2      # limpieza, reporte antes/después y particiones (~4 s)
-python -m pytest tests/ -q    # 144 pruebas
+python -m pytest tests/ -q    # 174 pruebas
 streamlit run app/main.py     # interfaz
 ```
 

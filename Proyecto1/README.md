@@ -116,6 +116,7 @@ segundos.
 | `reportes/fase4_errores_por_mapa.csv` | Análisis de errores por mapa |
 | `reportes/fase4_errores_por_estrategia.csv` | Análisis de errores por estrategia |
 | `reportes/fase4_distribucion_clases.csv` | Distribución de clases y tamaños reales por conjunto |
+| `reportes/fase4_evaluacion.pdf` | El mismo reporte en PDF |
 
 ## Interfaz
 
@@ -136,8 +137,28 @@ correlaciones con detección de redundancias, análisis de categorías e
 interpretación de patrones y sesgos. Por defecto analiza el conjunto de
 entrenamiento, como exige el enunciado.
 
-Las vistas restantes se entregan en fases posteriores; el menú lateral indica
-cuál llega en cada una.
+La vista **Entrenamiento** muestra el registro de las 21 configuraciones con
+su semilla y sus tiempos, la tabla de los tres modelos por las cuatro etapas, y
+permite entrenar una configuración concreta en vivo con barra de progreso.
+
+La vista **Evaluación** presenta las cinco métricas frente al clasificador base,
+la matriz de confusión con la interpretación de cada tipo de error, la
+distribución de clases, el barrido de umbral con su gráfica, la comparación de
+etapas y el análisis de errores por mapa y estrategia. Cada tabla se descarga en
+CSV y el reporte completo en PDF.
+
+La vista **Predicción** permite elegir uno de los cinco mapas y colocar a
+Pac-Man y a los cuatro fantasmas haciendo clic sobre el laberinto de 15×13. Las
+paredes están deshabilitadas. El resto de variables observables se introduce con
+controles cuyos límites salen del diccionario de datos. Si el estado no es
+coherente se explica por qué y **no se produce ninguna predicción**. Cuando es
+válido, muestra la clase predicha, la probabilidad de la clase positiva, el
+umbral utilizado y el modelo activo, con la aclaración de que la probabilidad no
+garantiza el desenlace.
+
+Tres variables no se piden porque el estado ya las determina:
+`movimientos_validos`, `dist_min_registrada` y `fantasmas_cercanos` se calculan
+del laberinto, y `poder_activo` se deriva de los turnos de poder restantes.
 
 ## Pruebas
 
@@ -160,6 +181,7 @@ python -m pytest tests/ -q
 | `tests/test_seleccion.py` | Fuga, suministrabilidad desde la interfaz y evidencia cuantitativa |
 | `tests/test_experimentos.py` | Ajuste sin fuga, particiones constantes, base mayoritaria y reproducibilidad |
 | `tests/test_persistencia.py` | Inferencia sin reentrenar, orden de variables, umbral persistido y análisis de errores |
+| `tests/test_prediccion.py` | Dominios, coherencia medida contra los datos, derivadas y cordura del modelo |
 
 ## Estructura
 
@@ -179,6 +201,8 @@ src/modelos.py        los tres clasificadores y sus configuraciones
 src/experimentos.py   las cuatro etapas y el registro de resultados
 src/evaluacion.py     umbral, matriz de confusión y análisis de errores
 src/persistencia.py   el artefacto con toda su cadena de transformaciones
+src/validacion.py     validación y derivación del estado de la interfaz
+src/pdf.py            exportación del reporte de evaluación
 src/reportes.py       reportes en Markdown y CSV
 app/main.py           interfaz Streamlit y navegación entre vistas
 app/estado.py         carga cacheada compartida por las vistas
@@ -197,7 +221,7 @@ docs/manual_tecnico.md  el porqué de cada decisión, organizado por criterio de
 | 1 · Carga, auditoría, integración y vista Datos | completa |
 | 2 · Limpieza, EDA, características y particiones | completa |
 | 3 · Entrenamiento y las cuatro etapas | completa |
-| 4 · Umbral, evaluación y persistencia | backend completo; faltan tres vistas |
+| 4 · Umbral, evaluación, persistencia e interfaz | completa |
 | 3 · Entrenamiento y ajuste de los tres modelos | pendiente |
 | 4 · Evaluación, interfaz y persistencia | pendiente |
 | 5 · Pruebas, documentación y Release | pendiente |

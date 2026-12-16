@@ -661,4 +661,11 @@ def escribir_evaluacion(artefacto, eleccion: dict, partes: dict,
     evaluacion.distribucion_de_clases(partes).to_csv(
         d / "fase4_distribucion_clases.csv", index=False, encoding="utf-8")
     salidas["distribucion_csv"] = d / "fase4_distribucion_clases.csv"
+
+    # El PDF se arma con los mismos objetos que los CSV, no releyendolos, para
+    # que las dos exportaciones no puedan divergir.
+    from src import pdf
+    salidas["pdf"] = pdf.escribir_pdf(
+        artefacto, eleccion, partes, p_validacion, resultado_prueba, piso,
+        d / "fase4_evaluacion.pdf")
     return salidas

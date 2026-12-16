@@ -19,7 +19,8 @@ if str(RAIZ) not in sys.path:
 
 import streamlit as st  # noqa: E402
 
-from app.vistas import datos, exploracion  # noqa: E402
+from app.vistas import (datos, entrenamiento, evaluacion, exploracion,
+                        prediccion)  # noqa: E402
 
 # La pagina ocupa todo el ancho de la pantalla. El ancho no se aprovecha
 # estirando una tabla sola (los valores quedan desperdigados y cuesta seguir
@@ -46,9 +47,9 @@ ESTILO = """
 VISTAS = {
     "Datos": ("disponible", datos.render),
     "Exploración": ("disponible", exploracion.render),
-    "Entrenamiento": ("fase 3", None),
-    "Evaluación": ("fase 4", None),
-    "Predicción": ("fase 4", None),
+    "Entrenamiento": ("disponible", entrenamiento.render),
+    "Evaluación": ("disponible", evaluacion.render),
+    "Predicción": ("disponible", prediccion.render),
 }
 
 
