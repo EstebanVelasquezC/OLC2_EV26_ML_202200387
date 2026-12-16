@@ -56,6 +56,12 @@ DOMINIOS.update({
 FANTASMAS = tuple(f.lower() for f in esquema.FANTASMAS)
 VULNERABLE = "vulnerable"
 
+# Las aporta `derivar` a partir del laberinto, no el usuario. Si faltan es
+# porque algo anterior esta mal —una posicion sobre una pared, por ejemplo— y
+# ese problema ya se reporta por su cuenta. Reclamarlas como "campos
+# faltantes" enterraria la causa debajo de su consecuencia.
+DERIVABLES = ("movimientos_validos", "dist_min_registrada", "fantasmas_cercanos")
+
 
 @dataclass
 class Revision:
@@ -149,7 +155,8 @@ def revisar(estado: dict, lab, columnas_requeridas: list) -> Revision:
 
     # --- Campos requeridos -------------------------------------------------
     faltan = [c for c in columnas_requeridas
-              if c not in completo or completo[c] is None or completo[c] == ""]
+              if c not in DERIVABLES
+              and (c not in completo or completo[c] is None or completo[c] == "")]
     if faltan:
         r.errores.append("Faltan campos requeridos: " + ", ".join(sorted(faltan)))
 

@@ -106,3 +106,29 @@ def test_la_exportacion_pdf_existe_y_es_un_pdf():
     datos = ruta.read_bytes()
     assert datos.startswith(b"%PDF-"), "no es un PDF valido"
     assert len(datos) > 3000, "el PDF parece vacio"
+
+
+# --------------------------------------------------------------------------
+# 4.4: el manual de usuario y sus capturas
+# --------------------------------------------------------------------------
+def test_el_manual_de_usuario_existe_y_cubre_las_cinco_vistas():
+    manual = RAIZ / "docs" / "manual_usuario.md"
+    assert manual.exists(), "falta docs/manual_usuario.md"
+    texto = manual.read_text(encoding="utf-8")
+    for vista in ("Datos", "Exploración", "Entrenamiento", "Evaluación",
+                  "Predicción"):
+        assert f"Vista {vista}" in texto, vista
+
+
+def test_todas_las_capturas_del_manual_existen():
+    """Una imagen rota en un entregable es de las cosas que no se notan hasta
+    que alguien abre el documento."""
+    import re
+    manual = RAIZ / "docs" / "manual_usuario.md"
+    if not manual.exists():
+        pytest.skip("todavia no hay manual de usuario")
+    referidas = set(re.findall(r"\]\((capturas/[^)]+)\)",
+                               manual.read_text(encoding="utf-8")))
+    assert referidas, "el manual no referencia ninguna captura"
+    faltan = [r for r in referidas if not (RAIZ / "docs" / r).exists()]
+    assert not faltan, faltan

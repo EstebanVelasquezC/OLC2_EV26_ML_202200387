@@ -103,9 +103,8 @@ def _validacion_estructural(e: est.EstadoDatos) -> None:
 def _calidad_por_fuente(e: est.EstadoDatos) -> None:
     st.subheader("Calidad por fuente")
     st.caption(
-        "Un duplicado exacto es una fila repetida entera. Una colisión de clave "
-        "es la misma clave con valores distintos. Se miden aparte porque exigen "
-        "decisiones diferentes.")
+        "Fila repetida entera frente a misma clave con valores distintos: "
+        "son problemas distintos y se cuentan aparte.")
 
     completa = tabla_fuentes(e.auditoria)
     # Vista compacta: las columnas que responden la pregunta de un vistazo.
@@ -129,9 +128,8 @@ def _calidad_por_fuente(e: est.EstadoDatos) -> None:
 
     st.subheader("Nulos y violaciones de dominio")
     st.caption(
-        "Solo las columnas con hallazgos. Un valor ausente y uno imposible se "
-        "cuentan aparte: el primero se imputa o se descarta; del segundo hay que "
-        "decidir antes si es recuperable.")
+        "Solo las columnas con hallazgos. Los valores ausentes y los "
+        "imposibles se cuentan aparte.")
 
     cols = tabla_columnas(e.auditoria)
     if cols.empty:
@@ -167,8 +165,8 @@ def _integridad(e: est.EstadoDatos) -> None:
                              for k, v in simples.items()]), max_filas=16)
 
     with der:
-        st.caption("**Coordenadas contra el mapa.** Se valida el rango "
-                   "numérico y, aparte, que la celda sea transitable en su mapa.")
+        st.caption("**Coordenadas contra el mapa.** Rango numérico y celda "
+                   "transitable.")
         _tabla(pd.DataFrame([{"indicador": k, "valor": v}
                              for k, v in e.auditoria["coordenadas"].items()]))
 

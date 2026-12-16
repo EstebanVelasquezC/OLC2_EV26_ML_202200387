@@ -1604,3 +1604,220 @@ Es consistente con la mecánica del juego y está fijado en
   tests/test_prediccion.py  23  dominios, coherencia medida, derivadas y cordura
   tests/test_app.py        +7  las cinco vistas renderizan; el PDF existe
 ```
+
+---
+
+## 2026-12-15 · Fase 5 — Manual de usuario
+
+`docs/manual_usuario.md` con nueve capturas de las cinco vistas. Dos pruebas
+nuevas; la suite pasa a 176. Con esto se cierran los 45 puntos de la rúbrica.
+
+### D68 — Las capturas se tomaron de la aplicación corriendo
+
+No son maquetas ni recortes de pantalla hechos a mano: se levantó la aplicación
+y se capturó con Playwright, el mismo método que destapó que el laberinto era
+ilegible. Si una vista se rompe, la captura siguiente lo mostraría.
+
+La más importante de las nueve es la del **estado inválido**. Se construyó
+colocando a Blinky encima de Pac-Man sin marcarlo vulnerable, y muestra lo que
+D exige: el mensaje explicando el problema y **ninguna predicción**. Es la
+evidencia de que la validación bloquea de verdad, no solo de que el código
+existe.
+
+### D69 — Una prueba para las imágenes del manual
+
+`test_todas_las_capturas_del_manual_existen` extrae las rutas referidas en el
+Markdown y comprueba que cada archivo esté. Una imagen rota en un entregable es
+de las cosas que no se notan hasta que alguien abre el documento, y para
+entonces ya está entregado.
+
+### Qué cubre el manual
+
+Instalación, colocación de los datos, el orden de las cuatro fases con sus
+tiempos, y una sección por vista. La de Predicción lleva el recorrido completo:
+cómo colocar los personajes, cómo leer el tablero, qué se pregunta y qué se
+deriva, cómo pedir la predicción y cómo interpretarla.
+
+Hay una tabla de los mensajes de error más habituales con qué hacer ante cada
+uno, y una sección final de lo que la aplicación **no** hace: no simula
+partidas, no predice el futuro, no describe a jugadores humanos y no reentrena
+el recorrido completo desde el navegador. Se escribió a propósito, porque la
+confusión más probable de quien abre la aplicación por primera vez es creer que
+la probabilidad es un pronóstico.
+
+### Estado final del proyecto
+
+| Criterio de la rúbrica | Puntos | Estado |
+| --- | --- | --- |
+| Integración de fuentes | 4 | Completo |
+| Limpieza y validación | 6 | Completo |
+| Análisis exploratorio | 4 | Completo |
+| Ingeniería de características | 5 | Completo |
+| Selección de características | 4 | Completo |
+| Entrenamiento de modelos | 5 | Completo |
+| Evaluación e hiperparámetros | 6 | Completo |
+| Generalización y fuga | 4 | Completo |
+| Interfaz gráfica | 4 | Completo |
+| Persistencia y documentación | 3 | Completo |
+
+Queda fuera de la rúbrica una sola cosa: publicar el Release `v1.0.0`.
+
+### Estado de las pruebas
+
+```
+176 passed
+```
+
+---
+
+## 2026-12-15 · Revisión final y depuración de la interfaz
+
+### D70 — La interfaz tenía texto escrito para la auditoría, no para el usuario
+
+Al revisar los textos que ve el usuario aparecieron veinte captions de más de
+110 caracteres, y varios no eran ayuda: eran justificación metodológica.
+Ejemplos de lo que había:
+
+> «Una fila por configuración evaluada, con su semilla, su tiempo de ajuste y
+> sus cinco métricas. **Es lo que exige C.1.**»
+
+> «No se preguntan: el estado ya las determina, y pedirlas permitiría
+> introducir un número que contradiga las posiciones colocadas.»
+
+> «El ROC-AUC es idéntico en los 91 umbrales evaluados: el umbral mueve dónde
+> se corta, no la capacidad del modelo para ordenar los estados por riesgo. Y
+> la curva de F1 es plana, así que…» (322 caracteres)
+
+Citar el apartado del enunciado dentro de la aplicación es hablarle al
+calificador, no a quien la usa. Y el razonamiento sobre el ROC-AUC pertenece al
+manual técnico, donde ya está.
+
+Quedaron reescritos en versión corta y orientada a la acción. Por ejemplo, el
+del umbral pasó a: «Suba el umbral y gana precisión a costa de sensibilidad;
+bájelo y pasa lo contrario. El ROC-AUC no cambia con el umbral.»
+
+De veinte textos largos quedan **dos**, y los dos son necesarios: el aviso de
+que la probabilidad no garantiza el desenlace, que D exige explícitamente, y la
+leyenda del tablero.
+
+### D71 — Los fantasmas no cabían en la columna lateral
+
+Los cuatro controles por fantasma —nombre, coordenadas, dirección y
+vulnerabilidad— estaban apilados en la columna derecha, que es estrecha porque
+el laberinto necesita quince celdas de ancho. El resultado, visible solo en la
+captura: los nombres partidos en dos líneas, los desplegables de dirección sin
+mostrar su valor y la casilla recortada como «vulnera…».
+
+Probé estrechar y ensanchar las proporciones internas y empeoró: el problema no
+era el reparto, era que no hay espacio para cuatro controles en esa columna.
+
+La solución fue sacarlos a una **fila propia a lo ancho, con una columna por
+fantasma**. Cada uno muestra su letra de color, su nombre, sus coordenadas, su
+dirección y su casilla de vulnerable, todo legible. La columna lateral se quedó
+solo con Pac-Man y el poder, y ahora respira.
+
+Es la tercera vez en el proyecto que un problema de interfaz solo aparece al
+mirar la captura. Las aserciones comprobaban que los widgets existieran; que se
+vieran, no.
+
+### D72 — Verificación de los siete entregables
+
+Comprobado por ejecución contra el disco, no de memoria:
+
+| Entregable | Verificación |
+| --- | --- |
+| Código fuente | 18 módulos en `src/`, 7 en `app/`, `ejecutar.py`; 10 dependencias con versión exacta; `config/config.yaml` y `.streamlit/config.toml`; 14 archivos de pruebas (12 de validación, 2 de inferencia) |
+| README.md | Cubre requisitos, instalación, comandos, carga de datos, entrenamiento, persistencia y predicción |
+| Modelo y preprocesamiento | 20.1 MB; cadena `validar → caracteristicas → seleccionar → preparar → modelo`; 48 variables en orden fijo, umbral 0.53 y 17 metadatos |
+| Manual técnico | 1,102 líneas; cubre los diez temas que pide el entregable |
+| Manual de usuario | 9 capturas, todas presentes; flujo de uso, interpretación del riesgo y solución de errores |
+| Reportes | 6 CSV de evaluación, 1 PDF, y `registro.csv` con 21 filas × 27 columnas |
+| Release v1.0.0 | Pendiente: lo publica el estudiante |
+
+También se verificó que no haya rastro de herramientas externas en el código ni
+en los documentos. Los únicos «Generado por» del proyecto apuntan a
+`python ejecutar.py faseN`, que es correcto.
+
+### Estado de las pruebas
+
+```
+176 passed
+```
+
+---
+
+## 2026-12-15 · Manual de usuario explicativo
+
+El manual pasó de 319 a 755 líneas y de 9 a 129 filas de tabla. El cambio de
+fondo no es la extensión: antes decía **qué hay** en cada vista y ahora explica
+**qué significa** cada tabla y cada campo.
+
+### D73 — Cada tabla de la aplicación tiene ahora su lectura
+
+Se documentó columna por columna, con las cifras reales del proyecto. Lo que
+más falta hacía era la tabla de nulos y violaciones de dominio, porque la
+distinción que la sostiene no es evidente:
+
+> Un **nulo** es ausencia: el dato no está, no se sabe nada.
+> Una **violación de dominio** es presencia de algo imposible: el dato está
+> pero no puede ser cierto, y hay que decidir qué significa antes de tocarlo.
+
+Y se ilustró con tres casos reales de la propia tabla: `direccion` con 5,694
+violaciones que resultan ser minúsculas, `pacman_x` con 1,273 valores `999` que
+son una marca de medición fallida, y `agresividad` con 40 nulos y ninguna
+corrupción.
+
+Lo mismo con duplicado exacto frente a colisión de clave, con la validación de
+coordenadas en dos pasos (que quepa y que sea pisable), y con las cinco métricas
+de evaluación, donde se explica que precisión y sensibilidad tiran en
+direcciones opuestas.
+
+### D74 — Los ejemplos de predicción son medidos, no inventados
+
+Cuatro estados reproducibles sobre M01, con las probabilidades que devuelve la
+aplicación:
+
+| Ejemplo | Cambio | Probabilidad |
+| --- | --- | --- |
+| A | Estado inicial, fantasmas a 14 pasos | 1.6% |
+| B | Blinky en (1,3), a 2 pasos | 69.5% |
+| C | Blinky a 1 paso, Pinky a 2, una vida | 74.9% |
+| D | El mismo C, pero ambos vulnerables | 31.3% |
+
+El par C–D es el que más enseña: **las posiciones no cambian**, los dos
+fantasmas siguen encima, y el riesgo cae de 74.9% a 31.3% solo porque pasan a
+ser comestibles. El modelo no mide cercanía, mide amenaza.
+
+Y cinco estados que la aplicación rechaza, también reproducibles, con el
+mensaje exacto que muestra cada uno.
+
+Que los números estén medidos importa: un manual con cifras inventadas se cae
+en cuanto alguien abre la aplicación y prueba el ejemplo.
+
+### D75 — Los ejemplos destaparon un mensaje de error que ocultaba su causa
+
+Al construir el ejemplo de Pac-Man sobre una pared, el primer mensaje era:
+
+> «Faltan campos requeridos: dist_min_registrada, fantasmas_cercanos,
+> movimientos_validos»
+
+El usuario no había dejado de rellenar nada. Esos tres valores los calcula el
+sistema a partir de la posición, y al ser la posición inválida no se podían
+calcular. Se estaba reportando **la consecuencia en lugar de la causa**, y la
+causa real quedaba enterrada más abajo en la lista.
+
+Corregido excluyendo las derivadas de la comprobación de campos requeridos.
+Ahora el único mensaje es el que importa:
+
+> «Pac-Man está sobre una pared en (0, 0). Debe colocarse en una celda
+> transitable.»
+
+Es el tipo de defecto que no aparece en las pruebas —el estado se rechazaba
+correctamente— sino al escribir la documentación y leer lo que el usuario vería.
+
+### Verificación
+
+Un script comprueba que cada cifra del manual coincida con los archivos
+generados: las cinco métricas, los cuatro cuadrantes de la matriz, las tasas por
+conjunto, el mapa más letal y el más difícil, el umbral, el número de
+configuraciones y la semilla. Todas cuadran.

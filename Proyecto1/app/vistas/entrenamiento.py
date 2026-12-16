@@ -51,8 +51,8 @@ def _registro() -> pd.DataFrame | None:
 
 def _mostrar_registro(reg: pd.DataFrame) -> None:
     st.subheader("Registro de experimentos")
-    st.caption("Una fila por configuración evaluada, con su semilla, su tiempo "
-               "de ajuste y sus cinco métricas. Es lo que exige C.1.")
+    st.caption("Una fila por configuración evaluada, con su semilla, su "
+               "tiempo de ajuste y sus métricas.")
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Configuraciones", len(reg))
@@ -72,9 +72,8 @@ def _mostrar_registro(reg: pd.DataFrame) -> None:
     _tabla(compacta)
 
     st.subheader("Las cuatro etapas")
-    st.caption("F1 de validación cruzada. El modelo se mantiene fijo en su "
-               "configuración base al comparar etapas; el ajuste de "
-               "hiperparámetros ocurre en E4.")
+    st.caption("F1 de validación cruzada. E1 preprocesamiento básico · "
+               "E2 limpieza · E3 selección · E4 ingeniería y ajuste.")
     mejor = (reg.sort_values("cv_f1", ascending=False)
              .groupby(["etapa", "modelo"], as_index=False).first())
     piv = mejor.pivot(index="modelo", columns="etapa", values="cv_f1").round(4)
@@ -90,11 +89,9 @@ def _mostrar_registro(reg: pd.DataFrame) -> None:
 
 def _entrenar_en_vivo() -> None:
     st.subheader("Entrenar una configuración")
-    st.caption(
-        "Ajusta una sola configuración sobre el conjunto de entrenamiento y la "
-        "mide en validación. El recorrido completo de las cuatro etapas son 21 "
-        "configuraciones y entre 15 y 20 minutos: eso se corre con "
-        "`python ejecutar.py fase3`, no desde el navegador.")
+    st.caption("Ajusta una configuración y la mide en validación. Tarda "
+               "segundos. El recorrido completo de las 21 se corre con "
+               "`python ejecutar.py fase3`.")
 
     c1, c2 = st.columns(2)
     with c1:
@@ -145,20 +142,18 @@ def _entrenar_en_vivo() -> None:
         "modelo": NOMBRES.get(nombre, nombre), "configuración": etiqueta,
         "semilla": modelos.SEMILLA, "segundos": round(segundos, 2),
         **{k: round(v, 4) for k, v in m.items()}}]))
-    st.caption("Estas cifras son de validación, no de prueba: el conjunto de "
-               "prueba queda reservado para el informe final.")
+    st.caption("Cifras de validación. El conjunto de prueba queda reservado "
+               "para la evaluación final.")
 
 
 def render() -> None:
     st.title("Entrenamiento")
-    st.caption("Selección de modelo, configuración, ejecución y progreso.")
+    st.caption("Registro de experimentos y entrenamiento de una configuración.")
 
     reg = _registro()
     if reg is None:
-        st.warning(
-            "Todavía no hay registro de experimentos. Ejecute "
-            "`python ejecutar.py fase3` para generarlo; también puede entrenar "
-            "una configuración suelta aquí abajo.")
+        st.warning("Todavía no hay registro de experimentos. Ejecute "
+                   "`python ejecutar.py fase3` para generarlo.")
     else:
         _mostrar_registro(reg)
         st.divider()

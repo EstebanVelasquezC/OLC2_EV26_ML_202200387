@@ -108,10 +108,8 @@ def _por_fuente() -> None:
     como llegaron, antes de integrar: una vez unidas las fuentes en un estado
     por fila ya no se puede saber de cual venia cada nulo."""
     st.subheader("Calidad por fuente, antes de integrar")
-    st.caption(
-        "Las cifras de arriba describen el conjunto ya integrado y limpio. "
-        "Estas describen los seis archivos como llegaron: es el punto de "
-        "partida contra el que se mide todo lo demás.")
+    st.caption("Los seis archivos tal como llegaron, antes de integrarlos "
+               "y limpiarlos.")
 
     e = est.procesar(str(est.DIR_RAW_POR_DEFECTO))
     completa = tabla_fuentes(e.auditoria)
@@ -127,10 +125,8 @@ def _por_fuente() -> None:
 
     dup = int(completa["duplicados_exactos"].sum())
     col = int(completa["colisiones_clave"].sum())
-    st.caption(
-        f"{dup:,} filas repetidas enteras y {col} colisiones de clave. "
-        "Que no haya colisiones es lo que permite deduplicar sin decidir cuál "
-        "de dos versiones de la misma clave conservar.")
+    st.caption(f"{dup:,} filas repetidas enteras y {col} colisiones de "
+               f"clave.")
 
 
 def _objetivo(train: pd.DataFrame) -> None:
@@ -213,9 +209,8 @@ def _numericas(train: pd.DataFrame) -> None:
 def _comparacion_por_clase(train: pd.DataFrame) -> None:
     st.subheader("Qué separa las clases")
     st.caption(
-        "Diferencia de medias estandarizada (d de Cohen). Se estandariza "
-        "porque las variables están en unidades distintas: una diferencia de 2 "
-        "en puntuación y una de 2 en vidas no son comparables.")
+        "Diferencia de medias estandarizada (d de Cohen): permite comparar "
+        "variables medidas en unidades distintas.")
 
     comp = eda.comparacion_por_clase(train).dropna(subset=["d_de_cohen"])
     top = comp.head(15).set_index("columna")["d_de_cohen"]

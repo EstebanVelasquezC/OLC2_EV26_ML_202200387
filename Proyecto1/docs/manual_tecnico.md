@@ -40,10 +40,11 @@ que atraviesa todo el diseño.
 | Evaluación e hiperparámetros | 6 | Completo: cinco métricas, matriz de confusión, umbral justificado en validación, cuatro etapas y análisis de errores por mapa y estrategia |
 | Generalización y fuga | 4 | Completo: particiones agrupadas, transformaciones sin fuga verificadas, exclusión de datos futuros y prueba interna sin reajuste |
 | Interfaz gráfica | 4 | Completo: las cinco vistas mínimas operativas, con laberinto interactivo y validación que impide predecir estados inválidos |
-| Persistencia y documentación | 3 | Modelo persistido, exportación CSV y PDF, README y este manual; falta el manual de usuario |
+| Persistencia y documentación | 3 | Completo: modelo persistido, exportación CSV y PDF, README, este manual y el manual de usuario con capturas |
 
-Las secciones 3 a 7 documentan lo construido. La sección 9 enumera lo pendiente
-con su justificación de orden.
+Las secciones 3 a 8 documentan lo construido y cómo se verificó. La sección 9
+recoge la consecuencia metodológica de la variable objetivo, y la 10, lo único
+que queda fuera de la rúbrica.
 
 ---
 
@@ -570,10 +571,13 @@ ranking y la tentación de conservarlo sería real.
 el usuario o la deriva el constructor. Si alguna no lo fuera, `seleccionar`
 lanza excepción. De las 48, el usuario introduce 32 y el constructor deriva 16.
 
-### 5D.4 Pendiente
+### 5D.4 Comparación de modelos con y sin selección
 
-La comparación de modelos con y sin selección necesita modelos: se resuelve en
-la fase 3 como las etapas experimentales E2 contra E3.
+Es el último punto de B.3 y necesitaba modelos, así que se resolvió en la fase 3
+como las etapas E2 contra E3. El resultado está en 5E.4: la selección **no
+mejora el rendimiento** —las diferencias caen dentro de la desviación entre
+pliegues— pero reduce las variables de 50 a 32 y el tiempo de ajuste del Random
+Forest de 11.1 s a 7.5 s.
 
 ---
 
@@ -980,35 +984,44 @@ reparto.
 `partida_id`. Agrupar evita la fuga dentro del entrenamiento; estratificar evita
 que un pliegue salga con una tasa muy distinta y su métrica sea incomparable.
 
-### 6.4 Pendiente
+### 6.4 Ajuste sin fuga y evaluación sin reajuste
 
-El ajuste de transformaciones solo con entrenamiento (dentro del `Pipeline`) y la
-evaluación sin reajuste corresponden a las fases siguientes.
+Ambos quedaron resueltos en las fases 3 y 4. El ajuste de transformaciones vive
+dentro de un `Pipeline` que solo recibe `fit` con el pliegue de entrenamiento
+(5E.1), verificado contra las medianas reales de los dos conjuntos. La
+evaluación de prueba recibe el modelo y el umbral ya hechos y no tiene por dónde
+reajustar nada (5G.3).
 
 ---
 
 ## 7. Interfaz
 
-La vista **Datos** está operativa (`streamlit run app/main.py`). Permite la carga
-masiva desde una carpeta del disco o subiendo los archivos desde el navegador, y
-muestra validación estructural, huellas SHA-256, calidad por fuente, hallazgos
-por columna con filtro, integridad referencial, coordenadas, distribución de la
-variable objetivo y resultado de la integración. Todo se calcula sobre los datos
-cargados en el momento.
+Las cinco vistas mínimas de D.1 están operativas (`streamlit run app/main.py`).
+El detalle de cada una, con sus decisiones de diseño, está en 5H; aquí solo el
+resumen y lo que es común a todas.
 
-Se admiten los dos orígenes porque una ruta fija solo funciona en la máquina de
-desarrollo; la subida permite cargar otro paquete sin tocar el sistema de
-archivos. Los archivos subidos se copian a un directorio temporal sin
+| Vista | Qué resuelve del enunciado |
+| --- | --- |
+| Datos | Carga masiva, validación estructural y calidad por fuente (A) |
+| Exploración | El análisis exploratorio completo (B.1) |
+| Entrenamiento | Mostrar configuración, semilla, tiempo y resultados (C.1) |
+| Evaluación | Métricas, matriz, umbral, etapas, errores y exportación (C.3) |
+| Predicción | Laberinto interactivo, validación y resultado (D) |
+
+Se admiten dos orígenes de datos porque una ruta fija solo funciona en la
+máquina de desarrollo; la subida permite cargar otro paquete sin tocar el
+sistema de archivos. Los archivos subidos se copian a un directorio temporal sin
 modificarlos.
 
-El menú lateral declara las cinco vistas mínimas e indica en qué fase llega cada
-una de las pendientes.
+La carga y la integración se calculan una vez y quedan en caché compartida entre
+vistas (`app/estado.py`), de modo que cambiar de vista no recalcula el
+pipeline entero.
 
 ---
 
 ## 8. Verificación automatizada
 
-174 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
+176 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
 describa sin evidencia ejecutable, de modo que las afirmaciones de este manual
 están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 
@@ -1052,18 +1065,22 @@ donde el enunciado lo prohíbe.
 
 ---
 
-## 10. Trabajo pendiente y orden
+## 10. Lo que queda fuera de la rúbrica
 
-El orden no es arbitrario; cada paso depende del anterior.
+Los diez criterios están cubiertos. Queda publicar el Release `v1.0.0` con el
+código y acceso a los artefactos, que es requisito de entrega y no un criterio
+puntuado.
 
-1. **Entrenamiento** de los tres clasificadores con validación cruzada agrupada.
-2. **Evaluación**, umbral elegido en validación y persistencia del modelo.
-3. **Vistas restantes**, manual de usuario y Release.
-
-Una decisión abierta que se resolverá con evidencia: si `turno` se conserva como
-entrada. Es observable, pero el enunciado excluyó los estados cuya ventana no era
-observable por el límite de 180 movimientos, y eso puede dejar una relación
-artificial entre `turno` y la etiqueta cerca del final de la partida.
+**Una decisión que quedó abierta y se cerró con evidencia.** En su momento
+dudé si conservar `turno` como entrada: es observable, pero el enunciado excluyó
+los estados cuya ventana no era observable por el límite de 180 movimientos, y
+eso podía dejar una relación artificial con la etiqueta. La medición resolvió
+la duda a medias y así quedó documentado: la tasa de positivos sube de 0.19 en
+los primeros veinte turnos a 0.40 entre el 40 y el 59, y baja a 0.296 pasado el
+140. La forma se explica por mecánica real más supervivencia —las partidas que
+llegan lejos son las que no murieron antes—, y la correlación con la etiqueta es
+de 0.082. Se conservó, porque es observable y la interfaz puede suministrarlo,
+con la advertencia anotada entre las limitaciones del reporte de evaluación.
 
 ---
 
@@ -1073,9 +1090,11 @@ artificial entre `turno` y la etiqueta cerca del final de la partida.
 python -m venv .venv
 .venv/Scripts/activate        # Windows:  .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python ejecutar.py fase1      # carga, auditoría e integración (~8 s)
-python ejecutar.py fase2      # limpieza, reporte antes/después y particiones (~4 s)
-python -m pytest tests/ -q    # 174 pruebas
+python ejecutar.py fase1      # carga, auditoría e integración          (~20 s)
+python ejecutar.py fase2      # limpieza, particiones, EDA y variables  (~30 s)
+python ejecutar.py fase3      # entrenamiento y las cuatro etapas    (15-20 min)
+python ejecutar.py fase4      # umbral, evaluación y modelo final       (~30 s)
+python -m pytest tests/ -q    # 176 pruebas
 streamlit run app/main.py     # interfaz
 ```
 

@@ -205,8 +205,9 @@ def _campo(est: dict, col: str, etiqueta: str, ayuda: str = "") -> None:
         value=int(est[col]), step=1, key=f"num_{col}", help=ayuda or None)
 
 
-def _controles(est: dict, lab) -> None:
-    st.markdown("**Pac-Man**")
+def _controles_pacman(est: dict) -> None:
+    px, py = est["pacman_x"], est["pacman_y"]
+    st.markdown(f"**Pac-Man** :orange[**P**] `{px},{py}`")
     c1, c2 = st.columns(2)
     with c1:
         est["direccion"] = st.selectbox(
@@ -215,27 +216,36 @@ def _controles(est: dict, lab) -> None:
     with c2:
         _campo(est, "vidas", "Vidas")
 
-    st.markdown("**Fantasmas**")
-    for f in validacion.FANTASMAS:
-        c1, c2, c3 = st.columns([2, 2, 3])
-        c1.caption(f"{PIEZAS[f][0]} ({est[f'{f}_x']}, {est[f'{f}_y']})")
-        est[f"{f}_dir"] = c2.selectbox(
-            "dir", esquema.DIRECCIONES,
-            index=esquema.DIRECCIONES.index(est[f"{f}_dir"]),
-            key=f"dir_{f}", label_visibility="collapsed")
-        vulnerable = c3.checkbox(
-            "vulnerable", value=est[f"{f}_estado"] == "vulnerable",
-            key=f"vuln_{f}")
-        est[f"{f}_estado"] = "vulnerable" if vulnerable else "normal"
-
     st.markdown("**Poder**")
-    c1, c2 = st.columns(2)
-    with c1:
-        _campo(est, "tiempo_poder", "Turnos de poder restantes")
+    _campo(est, "tiempo_poder", "Turnos de poder restantes")
     est["poder_activo"] = "1" if est["tiempo_poder"] > 0 else "0"
-    c2.caption(f"poder_activo se deriva: **{est['poder_activo']}**")
-    c2.caption("En los datos observados el poder activo y los turnos restantes "
-               "siempre van juntos, así que no se piden por separado.")
+    st.caption("Poder activo: **"
+               f"{'sí' if est['poder_activo'] == '1' else 'no'}**  ·  se deriva "
+               "de los turnos restantes.")
+
+
+def _controles_fantasmas(est: dict) -> None:
+    """Una columna por fantasma, a lo ancho.
+
+    Apilados en la columna lateral los cuatro controles no caben: el nombre se
+    parte en dos lineas y el desplegable de direccion deja de mostrar su valor.
+    """
+    st.markdown("### Fantasmas")
+    st.caption("Pueden compartir celda entre sí. Marque *vulnerable* si "
+               "Pac-Man acaba de tomar una píldora.")
+    cols = st.columns(4)
+    for col, f in zip(cols, validacion.FANTASMAS):
+        with col:
+            letra, color = PIEZAS[f][1], PIEZAS[f][2]
+            st.markdown(f":{color}[**{letra}**] **{PIEZAS[f][0]}** "
+                        f"`{est[f'{f}_x']},{est[f'{f}_y']}`")
+            est[f"{f}_dir"] = st.selectbox(
+                "Dirección", esquema.DIRECCIONES,
+                index=esquema.DIRECCIONES.index(est[f"{f}_dir"]), key=f"dir_{f}")
+            vulnerable = st.checkbox(
+                "Vulnerable", value=est[f"{f}_estado"] == "vulnerable",
+                key=f"vuln_{f}")
+            est[f"{f}_estado"] = "vulnerable" if vulnerable else "normal"
 
 
 def _recursos_y_partida(est: dict, lab) -> None:
@@ -287,10 +297,9 @@ def _mostrar_resultado(art, est: dict, revision) -> None:
         f"umbral elegido por {md['criterio_umbral']} · artefacto "
         f"{md['version_artefacto']} generado el {md['generado'][:10]}.")
     st.info(
-        "La probabilidad **no garantiza el desenlace**. Es la frecuencia con "
-        "la que estados parecidos terminaron en al menos una pérdida de vida "
-        "dentro de los diez turnos siguientes, en partidas simuladas. No "
-        "describe a un jugador humano ni al videojuego comercial.")
+        "La probabilidad **no garantiza el desenlace**: es la frecuencia con "
+        "la que estados parecidos terminaron en una pérdida de vida dentro de "
+        "los diez turnos siguientes, en partidas simuladas.")
 
     if revision.advertencias:
         for a in revision.advertencias:
@@ -299,7 +308,7 @@ def _mostrar_resultado(art, est: dict, revision) -> None:
 
 def render() -> None:
     st.title("Predicción")
-    st.caption("Laberinto interactivo, estado editable, resultado y mensajes.")
+    st.caption("Arme un estado del laberinto y obtenga el riesgo estimado.")
 
     try:
         art = persistencia.cargar(persistencia.Path(
@@ -323,21 +332,22 @@ def render() -> None:
             "Al hacer clic en el laberinto, colocar:",
             list(PIEZAS), format_func=lambda k: PIEZAS[k][0],
             horizontal=True, key="pieza_a_colocar")
-        st.caption("Las paredes están deshabilitadas. Los fantasmas pueden "
-                   "compartir celda entre sí; el enunciado lo permite.")
+        st.caption("Las paredes no se pueden seleccionar. Los fantasmas sí "
+                   "pueden compartir celda entre sí.")
         _dibujar_laberinto(est, lab, pieza)
         st.caption(
-            "Bloque azul: pared (no se puede seleccionar) · :orange[●] píldora "
-            "de poder · :gray[·] pasillo · :orange[**P**] Pac-Man · "
-            ":red[**B**] Blinky · :violet[**N**] Pinky · :blue[**I**] Inky · "
-            ":green[**C**] Clyde. Pase el cursor por una celda para ver sus "
-            "coordenadas.")
+            "Pared · :orange[●] píldora · :gray[·] pasillo · "
+            ":orange[**P**] Pac-Man · :red[**B**] Blinky · :violet[**N**] Pinky "
+            "· :blue[**I**] Inky · :green[**C**] Clyde")
 
     with der:
-        _controles(est, lab)
+        _controles_pacman(est)
 
     st.divider()
-    st.markdown("### Recursos y configuración de la partida")
+    _controles_fantasmas(est)
+
+    st.divider()
+    st.markdown("### Recursos y partida")
     _recursos_y_partida(est, lab)
 
     st.divider()
@@ -348,10 +358,8 @@ def render() -> None:
     for k, v in derivadas.items():
         est[k] = v
     if derivadas:
-        st.markdown("### Derivadas del laberinto")
-        st.caption("No se preguntan: el estado ya las determina, y pedirlas "
-                   "permitiría introducir un número que contradiga las "
-                   "posiciones colocadas.")
+        st.markdown("### Calculadas del laberinto")
+        st.caption("No se piden: las determinan las posiciones colocadas.")
         cols = st.columns(len(derivadas))
         for col, (k, v) in zip(cols, derivadas.items()):
             col.metric(k, v)
@@ -360,8 +368,7 @@ def render() -> None:
         st.error("**No se puede predecir: el estado no es válido.**")
         for e in revision.errores:
             st.markdown(f"- {e}")
-        st.caption("Corrija los puntos anteriores. No se calcula ninguna "
-                   "predicción para un estado inválido.")
+        st.caption("No se calcula ninguna predicción para un estado inválido.")
         return
 
     for a in revision.advertencias:

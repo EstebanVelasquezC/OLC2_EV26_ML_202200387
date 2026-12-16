@@ -208,10 +208,15 @@ app/main.py           interfaz Streamlit y navegación entre vistas
 app/estado.py         carga cacheada compartida por las vistas
 app/vistas/datos.py   vista Datos
 app/vistas/exploracion.py  vista Exploración
+app/vistas/entrenamiento.py  vista Entrenamiento
+app/vistas/evaluacion.py  vista Evaluación
+app/vistas/prediccion.py  vista Predicción, con el laberinto interactivo
 ejecutar.py           punto de entrada por línea de comandos
 config/config.yaml    semilla, rutas, proporciones de partición, pliegues de CV
 docs/bitacora.md      decisiones de desarrollo con su justificación y conteos
-docs/manual_tecnico.md  el porqué de cada decisión, organizado por criterio de rúbrica
+docs/manual_tecnico.md  el porqué de cada decisión, por criterio de rúbrica
+docs/manual_usuario.md  guía de uso de la aplicación, con capturas
+docs/capturas/        las capturas que usa el manual de usuario
 ```
 
 ## Estado del proyecto
@@ -220,14 +225,13 @@ docs/manual_tecnico.md  el porqué de cada decisión, organizado por criterio de
 | --- | --- |
 | 1 · Carga, auditoría, integración y vista Datos | completa |
 | 2 · Limpieza, EDA, características y particiones | completa |
-| 3 · Entrenamiento y las cuatro etapas | completa |
+| 3 · Entrenamiento y las cuatro etapas experimentales | completa |
 | 4 · Umbral, evaluación, persistencia e interfaz | completa |
-| 3 · Entrenamiento y ajuste de los tres modelos | pendiente |
-| 4 · Evaluación, interfaz y persistencia | pendiente |
-| 5 · Pruebas, documentación y Release | pendiente |
+| 5 · Manual de usuario | completa |
 
-Los comandos de entrenamiento, persistencia y predicción se documentarán aquí
-al completarse las fases correspondientes.
+Los 45 puntos de la rúbrica están cubiertos. El detalle criterio por criterio,
+con la evidencia de cada uno, está en `docs/manual_tecnico.md`; el registro
+cronológico de decisiones, en `docs/bitacora.md`.
 
 ## Notas
 

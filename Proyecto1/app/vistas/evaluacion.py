@@ -67,9 +67,8 @@ def _metricas_y_base() -> None:
         st.warning("Faltan las métricas. Ejecute `python ejecutar.py fase4`.")
         return
     st.subheader("Métricas sobre prueba, frente al clasificador base")
-    st.caption("La base mayoritaria predice siempre la clase mayoritaria: su "
-               "exactitud es alta y engañosa porque no detecta ni un positivo. "
-               "Por eso la comparación es por F1 y ROC-AUC.")
+    st.caption("La base predice siempre la clase mayoritaria: acierta todos "
+               "los negativos y ningún positivo. Compare por F1 y ROC-AUC.")
     _tabla(m.round(4))
     _descargar(m, "fase4_metricas.csv", "Descargar métricas (CSV)", "dl_metricas")
 
@@ -89,10 +88,8 @@ def _matriz() -> None:
     st.markdown(f"- **Falso positivo.** {interp['falso_positivo']}")
     st.markdown(f"- **Falso negativo.** {interp['falso_negativo']}")
     if interp["razon_fn_sobre_fp"] is not None:
-        st.caption(
-            f"Hay {interp['razon_fn_sobre_fp']} falsos negativos por cada falso "
-            f"positivo: el modelo se equivoca avisando de más, que en esta "
-            f"aplicación es la dirección menos mala.")
+        st.caption(f"{interp['razon_fn_sobre_fp']} falsos negativos por cada "
+                   f"falso positivo: el modelo tiende a avisar de más.")
     _descargar(mc.reset_index(), "fase4_matriz_confusion.csv",
                "Descargar matriz (CSV)", "dl_matriz")
 
@@ -117,12 +114,9 @@ def _umbral() -> None:
     c3.metric("F1 en 0.50",
               f"{t.loc[t['umbral'] == 0.50, 'f1'].iloc[0]:.4f}")
 
-    st.caption(
-        "El ROC-AUC es idéntico en los 91 umbrales evaluados: el umbral mueve "
-        "dónde se corta, no la capacidad del modelo para ordenar los estados "
-        "por riesgo. Y la curva de F1 es plana, así que el umbral elegido no "
-        "es apreciablemente mejor que 0.50; lo útil de la tabla es la curva de "
-        "intercambio entre precisión y sensibilidad.")
+    st.caption("Suba el umbral y gana precisión a costa de sensibilidad; "
+               "bájelo y pasa lo contrario. El ROC-AUC no cambia con el "
+               "umbral.")
 
     grafico = t.set_index("umbral")[["precision", "sensibilidad", "f1"]]
     st.line_chart(grafico, height=260)
@@ -137,16 +131,15 @@ def _etapas() -> None:
     if e is None:
         return
     st.subheader("Los tres modelos por las cuatro etapas")
-    st.caption("F1 de validación cruzada agrupada. E1 preprocesamiento básico, "
-               "E2 limpieza ampliada, E3 selección, E4 ingeniería más ajuste.")
+    st.caption("F1 de validación cruzada. E1 preprocesamiento básico · "
+               "E2 limpieza · E3 selección · E4 ingeniería y ajuste.")
     _tabla(e.round(4))
     _descargar(e, "fase3_etapas.csv", "Descargar etapas (CSV)", "dl_etapas")
 
 
 def _errores() -> None:
     st.subheader("Análisis de errores")
-    st.caption("Sobre validación, que es donde está permitido mirar para sacar "
-               "conclusiones. La prueba se reporta una sola vez.")
+    st.caption("Medido sobre el conjunto de validación.")
     c1, c2 = st.columns(2)
     for col, arch, titulo, clave in (
             (c1, "fase4_errores_por_mapa.csv", "Por mapa", "dl_err_mapa"),
@@ -175,8 +168,8 @@ def _errores() -> None:
 
 def _exportar_pdf() -> None:
     st.subheader("Exportación")
-    st.caption("Los CSV se descargan en cada sección. El PDF reúne el reporte "
-               "de evaluación completo.")
+    st.caption("Cada tabla se descarga en su sección. El PDF reúne todo el "
+               "reporte.")
     ruta = DIR_REPORTES / "fase4_evaluacion.pdf"
     if ruta.exists():
         st.download_button("Descargar reporte de evaluación (PDF)",
@@ -193,7 +186,7 @@ def _exportar_pdf() -> None:
 
 def render() -> None:
     st.title("Evaluación")
-    st.caption("Métricas, matriz de confusión, comparativas y exportación.")
+    st.caption("Rendimiento del modelo final sobre el conjunto de prueba.")
     _modelo_activo()
     st.divider()
     _metricas_y_base()
