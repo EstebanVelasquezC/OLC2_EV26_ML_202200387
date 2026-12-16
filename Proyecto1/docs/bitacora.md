@@ -1266,3 +1266,186 @@ Verificado por ejecución:
 
 Lo administrativo ya está: repositorio privado con el nombre pedido, carpeta
 `Proyecto1` y el auxiliar agregado como colaborador.
+
+---
+
+## 2026-12-15 · Fase 4 — Umbral, evaluación y persistencia
+
+Modelo final persistido con toda su cadena, umbral elegido en validación,
+prueba interna sin reajuste y análisis de errores. Trece pruebas nuevas de
+inferencia; la suite pasa a 144.
+
+### D56 — Qué se guarda en el artefacto, y por qué todo
+
+Entre el estado que el usuario configura y la probabilidad que sale hay cinco
+pasos:
+
+    estado base -> validación -> características -> selección y orden ->
+    preprocesamiento -> modelo
+
+Los cinco viven dentro de un único `Pipeline` que se serializa entero. Si
+alguno quedara fuera habría que reconstruirlo a mano en la interfaz, que es
+exactamente la forma de que entrenamiento e inferencia se separen sin que nadie
+lo note. Así, `artefacto.probabilidad(df)` sobre un DataFrame con las 38
+columnas base devuelve la probabilidad sin que la interfaz sepa nada del medio.
+
+Tres decisiones dentro de eso:
+
+- **Los laberintos van dentro del artefacto** en lugar de releerse de
+  `data/raw/`. Cuestan poco (cinco matrices de ~90×90) y a cambio el artefacto
+  es autocontenido: se carga y predice sin el paquete de datos al lado.
+- **El umbral viaja con el modelo.** Es parte de la decisión, no un detalle de
+  presentación. Un artefacto sin su umbral obliga a quien lo cargue a
+  inventarse uno, y 0.5 no es el que se eligió.
+- **`SelectorColumnas` fija el orden de las variables**, que es lo que pide D.
+  Sin él, el orden dependería de cómo viniera armado el DataFrame, y un
+  reordenamiento silencioso cambiaría las predicciones sin fallar.
+  `test_el_selector_fija_el_orden_de_las_variables` invierte las columnas y
+  exige probabilidades idénticas.
+
+### D57 — El validador va primero, y lo encontró una prueba
+
+Escribí `test_falta_una_variable_requerida_y_el_error_la_nombra` esperando ver
+el mensaje claro de `SelectorColumnas`. Falló: al quitar `pacman_x`, lo que
+salía era
+
+```
+AttributeError: 'numpy.float64' object has no attribute 'to_numpy'
+```
+
+desde dentro del constructor de características. El constructor corría antes
+que el selector, así que reventaba calculando distancias sobre un estado
+incompleto en lugar de informar qué faltaba.
+
+D exige "comunicar los errores de forma clara sin producir una predicción para
+estados inválidos", y un rastro de pila no es un mensaje claro. Agregué
+`ValidadorEntrada` como primer paso de la cadena. Ahora:
+
+```
+falta 1 campo requerido del estado: pacman_x
+faltan 2 campos requeridos del estado: blinky_y, turno
+no hay ningun estado que predecir
+```
+
+El orden también quedó más razonable: primero se comprueba que el estado esté
+completo, y solo después se calculan distancias sobre él.
+
+### D58 — El umbral: 0.53, y por qué eso importa menos de lo que parece
+
+Elegido sobre validación maximizando F1: **0.53**, con F1 0.7512 contra 0.7475
+en 0.50. Son +0.0037.
+
+**No voy a vender eso como una mejora.** La curva es plana: todo el rango de
+0.49 a 0.58 queda dentro de 0.004 del óptimo. El 0.53 no es meaningfulmente
+mejor que el 0.50.
+
+| Umbral | Precisión | Sensibilidad | F1 | ROC-AUC |
+| --- | --- | --- | --- | --- |
+| 0.45 | 0.6512 | 0.8635 | 0.7425 | 0.9078 |
+| 0.50 | 0.6802 | 0.8296 | 0.7475 | 0.9078 |
+| **0.53** | 0.7023 | 0.8074 | **0.7512** | 0.9078 |
+| 0.58 | 0.7360 | 0.7636 | 0.7496 | 0.9078 |
+
+Lo interesante es doble. Primero, **la columna de ROC-AUC es exactamente
+constante**: 0.9078 en los 91 umbrales. Es la confirmación directa de lo que
+anoté en D51 sobre la ponderación de clases — el umbral mueve dónde se corta,
+no la capacidad del modelo para ordenar los estados por riesgo.
+
+Segundo, **cierra la predicción que hice en D51** y la corrige en magnitud. Ahí
+escribí que, si la ponderación solo mueve el corte, elegir el umbral
+explícitamente "debería lograr lo mismo o más". Resultó lo mismo y casi nada
+más: `balanced_subsample` ya había dejado el corte prácticamente en el óptimo,
+así que no quedaba nada que ganar. La dirección era correcta; el tamaño del
+efecto que insinué, no.
+
+Lo que el barrido sí aporta de verdad es la **curva de intercambio**: precisión
+de 0.65 a 0.75 contra sensibilidad de 0.86 a 0.74. Eso es lo que permitiría
+mover el punto de operación si alguien decidiera que el falso negativo cuesta
+más, y es la razón de reportar la tabla completa en lugar de solo el máximo.
+
+**Por qué F1 y no exactitud.** La clase positiva es el 32%. Un umbral alto sube
+la exactitud acercándose a la base mayoritaria, que acierta el 67.5% sin
+detectar un solo positivo: optimizar exactitud empuja al modelo justo hacia
+donde deja de servir.
+
+**Por qué no un criterio orientado a sensibilidad.** En esta aplicación un
+falso negativo —no avisar de una muerte que ocurre— parece peor que un falso
+positivo. El argumento es razonable, pero el enunciado no fija ninguna función
+de costo y fabricar una sería inventar un requisito. El reporte incluye el
+umbral que alcanzaría 90% de sensibilidad con su costo en precisión a la vista,
+para que la decisión quede argumentada en lugar de supuesta.
+
+### D59 — Prueba interna, sin reajuste
+
+El artefacto se recarga del disco y se evalúa con el umbral ya elegido.
+`evaluar_prueba` recibe el modelo hecho: no tiene por dónde reajustar nada.
+
+| | Exactitud | Precisión | Sensibilidad | F1 | ROC-AUC |
+| --- | --- | --- | --- | --- | --- |
+| **Prueba** | 0.8338 | 0.7126 | 0.8146 | **0.7602** | **0.9114** |
+| Base mayoritaria | 0.6767 | 0.0000 | 0.0000 | 0.0000 | 0.5000 |
+
+Matriz de confusión sobre prueba:
+
+| | Predicho: no pierde | Predicho: pierde |
+| --- | --- | --- |
+| **Real: no pierde** | 11,879 | 2,212 |
+| **Real: pierde** | 1,248 | 5,485 |
+
+**El F1 de prueba (0.7602) es mayor que el de validación (0.7512).** Vale la
+pena decirlo en lugar de dejarlo pasar: no hay señal de que el umbral se haya
+sobreajustado a validación, y la diferencia cae dentro de la variación que cabe
+esperar entre dos muestras de 230 partidas.
+
+Hay **0.56 falsos negativos por cada falso positivo**: el modelo se equivoca
+avisando de más, que en esta aplicación es la dirección menos mala.
+
+### D60 — Análisis de errores: lo letal y lo predecible no coinciden
+
+Sobre validación, que es donde está permitido mirar para sacar conclusiones.
+
+| Mapa | Tasa real | Sensibilidad | Precisión | Tasa de error |
+| --- | --- | --- | --- | --- |
+| M03 | 0.2868 | 0.7859 | 0.6100 | **0.2055** |
+| M05 | 0.3068 | 0.7642 | 0.6455 | 0.2011 |
+| M04 | 0.3959 | 0.8544 | 0.7479 | 0.1717 |
+| M01 | 0.3722 | 0.8040 | 0.7669 | 0.1639 |
+| M02 | 0.3119 | 0.8439 | 0.8079 | **0.1113** |
+
+**El hallazgo:** M04 es el mapa más letal (tasa 0.3959, como se vio en el EDA)
+pero **no** el más difícil de predecir. El más difícil es M03, que es
+justamente el de menor tasa de muertes. Letalidad y predictibilidad no son lo
+mismo: en M04 el peligro es frecuente y aparentemente legible desde la
+posición; en M03 es más raro y el modelo lo anticipa peor, con una precisión de
+apenas 0.61.
+
+| Estrategia | Tasa real | Sensibilidad | Precisión | Tasa de error |
+| --- | --- | --- | --- | --- |
+| recolector | 0.3994 | 0.7896 | 0.6938 | **0.2232** |
+| hibrido | 0.2642 | 0.7662 | 0.6283 | 0.1815 |
+| aleatorio | 0.3589 | 0.7924 | 0.7367 | 0.1761 |
+| evasivo | 0.3019 | 0.8724 | 0.7403 | **0.1309** |
+
+`recolector` es la más difícil y `evasivo` la más fácil, y tiene sentido
+mecánico: una estrategia que persigue comida se mete en peligro por razones que
+no se leen en la geometría del estado, mientras que una evasiva se comporta de
+forma consistente con las distancias que el modelo sí observa. Curiosamente
+`aleatorio` no es la peor, pese a ser la menos deliberada.
+
+### Limitaciones que quedan documentadas en el reporte
+
+- Los datos son sintéticos y provienen de estrategias simuladas: el modelo
+  describe ese entorno, no a jugadores humanos ni al videojuego comercial.
+- La probabilidad no garantiza el desenlace; es la frecuencia con la que
+  estados parecidos terminaron en muerte dentro de la ventana de diez turnos.
+- La etiqueta excluye las ventanas no observables por el límite de 180 turnos,
+  así que los estados finales de partidas largas están sub-representados.
+- `turno` quedó entre las conservadas pese a que su relación con la etiqueta
+  mezcla mecánica real y supervivencia.
+
+### Estado de las pruebas
+
+```
+144 passed
+  tests/test_persistencia.py  13  inferencia, orden de variables, umbral y errores
+```

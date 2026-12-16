@@ -37,10 +37,10 @@ que atraviesa todo el diseño.
 | Selección de características | 4 | Completo: criterio, evidencia cuantitativa y comparación con y sin selección (E2 contra E3) |
 | Ingeniería de características | 5 | Completo: Manhattan y BFS comparados, seis variables nuevas, consistencia verificada |
 | Entrenamiento de modelos | 5 | Completo: tres clasificadores, 21 configuraciones registradas con semilla y tiempo |
-| Evaluación e hiperparámetros | 6 | Cinco métricas, validación cruzada agrupada y las cuatro etapas; faltan matriz de confusión, umbral y análisis de errores |
-| Generalización y fuga | 4 | Particiones agrupadas, transformaciones sin fuga verificadas y exclusión de datos futuros; falta la prueba interna sin reajuste |
-| Interfaz gráfica | 4 | Vistas Datos y Exploración operativas; faltan tres |
-| Persistencia y documentación | 3 | README y este manual; falta el modelo persistido y el manual de usuario |
+| Evaluación e hiperparámetros | 6 | Completo: cinco métricas, matriz de confusión, umbral justificado en validación, cuatro etapas y análisis de errores por mapa y estrategia |
+| Generalización y fuga | 4 | Completo: particiones agrupadas, transformaciones sin fuga verificadas, exclusión de datos futuros y prueba interna sin reajuste |
+| Interfaz gráfica | 4 | Vistas Datos y Exploración operativas; faltan Entrenamiento, Evaluación y Predicción |
+| Persistencia y documentación | 3 | Modelo persistido con toda su cadena, README y este manual; falta el manual de usuario y la exportación PDF |
 
 Las secciones 3 a 7 documentan lo construido. La sección 9 enumera lo pendiente
 con su justificación de orden.
@@ -713,6 +713,117 @@ por corrupción de coordenadas, y por eso se conservan ambas.
 
 ---
 
+## 5G. Modelo final, umbral y evaluación
+
+### 5G.1 Qué contiene el artefacto
+
+Entre el estado que el usuario configura y la probabilidad que sale hay cinco
+pasos, y los cinco se serializan juntos:
+
+    estado base → validación → características → selección y orden →
+    preprocesamiento → modelo
+
+Si alguno quedara fuera habría que reconstruirlo a mano en la interfaz, que es
+exactamente la forma de que entrenamiento e inferencia se separen sin que nadie
+lo note. Los laberintos van dentro del artefacto para que sea autocontenido, y
+el umbral viaja con él porque es parte de la decisión: un artefacto sin su
+umbral obliga a quien lo cargue a inventarse uno.
+
+`ValidadorEntrada` va primero y comprueba los campos requeridos antes de que se
+calcule nada. No es un adorno: una prueba demostró que sin él una columna
+ausente reventaba dentro del constructor de características con un
+`AttributeError` sobre un float, y D exige comunicar los errores de forma clara.
+
+`SelectorColumnas` fija el orden de las variables. Sin él el orden dependería de
+cómo viniera armado el DataFrame de entrada, y un reordenamiento silencioso
+cambiaría las predicciones sin fallar.
+
+### 5G.2 El umbral de decisión
+
+Elegido sobre validación maximizando F1: **0.53** (F1 0.7512, contra 0.7475 en
+0.50).
+
+La mejora es de +0.0037 y no se presenta como un logro: la curva es plana, y
+todo el rango de 0.49 a 0.58 queda dentro de 0.004 del óptimo.
+
+| Umbral | Precisión | Sensibilidad | F1 | ROC-AUC |
+| --- | --- | --- | --- | --- |
+| 0.45 | 0.6512 | 0.8635 | 0.7425 | 0.9078 |
+| 0.50 | 0.6802 | 0.8296 | 0.7475 | 0.9078 |
+| **0.53** | 0.7023 | 0.8074 | **0.7512** | 0.9078 |
+| 0.58 | 0.7360 | 0.7636 | 0.7496 | 0.9078 |
+
+La columna de ROC-AUC es exactamente constante en los 91 umbrales evaluados: es
+la demostración directa de que el umbral mueve dónde se corta, no la capacidad
+del modelo para ordenar los estados por riesgo. Y confirma, corrigiendo la
+magnitud, lo observado en 5E.5: `balanced_subsample` ya había dejado el corte
+prácticamente en el óptimo, así que elegirlo explícitamente no tenía nada que
+ganar.
+
+Lo que el barrido sí aporta es la curva de intercambio —precisión de 0.65 a 0.75
+contra sensibilidad de 0.86 a 0.74—, que es lo que permitiría mover el punto de
+operación si se decidiera que el falso negativo cuesta más. Por eso se reporta
+la tabla completa y no solo el máximo.
+
+Se eligió F1 y no exactitud porque la clase positiva es el 32%: un umbral alto
+sube la exactitud acercándose a la base mayoritaria, que acierta el 67.5% sin
+detectar un solo positivo. No se adoptó un criterio orientado a sensibilidad
+porque el enunciado no fija ninguna función de costo y fabricar una sería
+inventar un requisito; el umbral que alcanzaría 90% de sensibilidad se reporta
+con su costo en precisión a la vista.
+
+### 5G.3 Prueba interna sin reajuste
+
+| | Exactitud | Precisión | Sensibilidad | F1 | ROC-AUC |
+| --- | --- | --- | --- | --- | --- |
+| **Prueba** | 0.8338 | 0.7126 | 0.8146 | **0.7602** | **0.9114** |
+| Base mayoritaria | 0.6767 | 0.0000 | 0.0000 | 0.0000 | 0.5000 |
+
+| | Predicho: no pierde | Predicho: pierde |
+| --- | --- | --- |
+| **Real: no pierde** | 11,879 | 2,212 |
+| **Real: pierde** | 1,248 | 5,485 |
+
+El F1 de prueba supera al de validación (0.7602 contra 0.7512), lo que indica
+que el umbral no se sobreajustó a validación. Hay 0.56 falsos negativos por cada
+falso positivo: el modelo se equivoca avisando de más.
+
+**Interpretación de los errores.** Un falso positivo avisa de un riesgo que no
+se concreta y cuesta una alarma de más. Un falso negativo no avisa de una muerte
+que sí ocurre, y es el error caro: anticipar ese desenlace es el propósito del
+sistema.
+
+### 5G.4 Análisis de errores por mapa y estrategia
+
+| Mapa | Tasa real | Sensibilidad | Precisión | Tasa de error |
+| --- | --- | --- | --- | --- |
+| M03 | 0.2868 | 0.7859 | 0.6100 | 0.2055 |
+| M05 | 0.3068 | 0.7642 | 0.6455 | 0.2011 |
+| M04 | 0.3959 | 0.8544 | 0.7479 | 0.1717 |
+| M01 | 0.3722 | 0.8040 | 0.7669 | 0.1639 |
+| M02 | 0.3119 | 0.8439 | 0.8079 | 0.1113 |
+
+M04 es el mapa más letal pero no el más difícil de predecir: el más difícil es
+M03, que es el de menor tasa de muertes. Letalidad y predictibilidad no son lo
+mismo.
+
+| Estrategia | Tasa real | Sensibilidad | Precisión | Tasa de error |
+| --- | --- | --- | --- | --- |
+| recolector | 0.3994 | 0.7896 | 0.6938 | 0.2232 |
+| hibrido | 0.2642 | 0.7662 | 0.6283 | 0.1815 |
+| aleatorio | 0.3589 | 0.7924 | 0.7367 | 0.1761 |
+| evasivo | 0.3019 | 0.8724 | 0.7403 | 0.1309 |
+
+`recolector` es la más difícil: persigue comida y se mete en peligro por razones
+que no se leen en la geometría del estado. `evasivo` es la más fácil porque se
+comporta de forma consistente con las distancias que el modelo observa.
+
+Ambos análisis se hacen sobre validación, que es donde está permitido mirar para
+sacar conclusiones. La prueba se reporta una sola vez y no se usa para
+diagnosticar.
+
+---
+
 ## 6. Prevención de fuga de información
 
 ### 6.1 Campos excluidos del dataset
@@ -807,7 +918,7 @@ una de las pendientes.
 
 ## 8. Verificación automatizada
 
-131 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
+144 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
 describa sin evidencia ejecutable, de modo que las afirmaciones de este manual
 están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 
@@ -825,6 +936,7 @@ están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 | `test_caracteristicas.py` | 14 | Distancias, representación de ausencias y consistencia entrenamiento/inferencia |
 | `test_seleccion.py` | 11 | Fuga, suministrabilidad desde la interfaz y evidencia cuantitativa |
 | `test_experimentos.py` | 12 | Ajuste sin fuga, particiones constantes, base mayoritaria y reproducibilidad |
+| `test_persistencia.py` | 13 | Inferencia sin reentrenar, orden de variables, umbral persistido y análisis de errores |
 
 Las tres pruebas que respaldan los puntos más disputables de la rúbrica son
 `test_la_integracion_no_multiplica_observaciones`,
@@ -872,7 +984,7 @@ python -m venv .venv
 pip install -r requirements.txt
 python ejecutar.py fase1      # carga, auditoría e integración (~8 s)
 python ejecutar.py fase2      # limpieza, reporte antes/después y particiones (~4 s)
-python -m pytest tests/ -q    # 131 pruebas
+python -m pytest tests/ -q    # 144 pruebas
 streamlit run app/main.py     # interfaz
 ```
 

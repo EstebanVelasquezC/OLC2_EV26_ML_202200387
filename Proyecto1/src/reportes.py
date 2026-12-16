@@ -473,3 +473,192 @@ def escribir_experimentos(registro: pd.DataFrame, notas: dict, piso: dict,
                                   encoding="utf-8")
     salidas["etapas_csv"] = d / "fase3_etapas.csv"
     return salidas
+
+
+# --------------------------------------------------------------------------
+# Fase 4: evaluacion final, umbral y prueba interna
+# --------------------------------------------------------------------------
+def reporte_evaluacion_markdown(artefacto, eleccion: dict, partes: dict,
+                                p_validacion, resultado_prueba: dict,
+                                piso: dict) -> str:
+    from src import evaluacion
+
+    L, A = [], None
+    A = L.append
+    md = artefacto.metadatos
+
+    A("# Fase 4 — Evaluación, umbral y prueba interna")
+    A("")
+    A(f"Modelo final: **{md['etapa']} · {md['modelo']} · "
+      f"{md['configuracion']}** (`{md['parametros']}`), ajustado con "
+      f"{md['entrenado_con_estados']:,} estados de "
+      f"{md['entrenado_con_partidas']:,} partidas en "
+      f"{md['segundos_ajuste']} s.")
+    A("")
+    A("## Criterio de selección")
+    A("")
+    A("Se eligió por F1 máximo de validación cruzada agrupada durante el "
+      "ajuste, y se confirmó sobre el conjunto de validación. La prueba no "
+      "participó en ninguna de las dos decisiones.")
+    A("")
+
+    A("## Distribución de clases y tamaños reales")
+    A("")
+    dist = evaluacion.distribucion_de_clases(partes).copy()
+    dist["tasa_positivos"] = dist["tasa_positivos"].round(4)
+    A(_md_tabla(dist))
+    A("")
+
+    A("## Umbral de decisión, elegido en validación")
+    A("")
+    A(f"**Umbral {eleccion['umbral']:.2f}**, por {eleccion['criterio']}.")
+    A("")
+    A(_md_tabla(pd.DataFrame([{
+        "umbral": eleccion["umbral"],
+        "F1": round(eleccion["f1"], 4),
+        "precision": round(eleccion["precision"], 4),
+        "sensibilidad": round(eleccion["sensibilidad"], 4),
+        "exactitud": round(eleccion["exactitud"], 4),
+        "ROC-AUC": round(eleccion["roc_auc"], 4)}])))
+    A("")
+    A(f"Con el umbral por defecto de 0.50 el F1 habría sido "
+      f"{eleccion['f1_en_0.5']:.4f}; elegirlo aporta "
+      f"{eleccion['f1'] - eleccion['f1_en_0.5']:+.4f}.")
+    A("")
+    A("**Por qué F1 y no exactitud.** La clase positiva es el 32% de los "
+      "datos. Un umbral alto sube la exactitud acercándose a la base "
+      "mayoritaria, que acierta el 67.5% sin detectar un solo positivo: "
+      "optimizar exactitud empuja al modelo justo hacia donde deja de servir.")
+    A("")
+    if "alternativa_sensibilidad" in eleccion:
+        alt = eleccion["alternativa_sensibilidad"]
+        A(f"**Alternativa orientada a sensibilidad.** Si se exigiera detectar "
+          f"al menos el {alt['sensibilidad_minima']:.0%} de las muertes, el "
+          f"umbral sería {alt['umbral']:.2f}: sensibilidad "
+          f"{alt['sensibilidad']:.4f} pero precisión {alt['precision']:.4f} "
+          f"y F1 {alt['f1']:.4f}. Se reporta y no se adopta porque el "
+          f"enunciado no fija ninguna función de costo, y fabricar una sería "
+          f"inventar un requisito; queda a la vista para que la decisión esté "
+          f"argumentada en lugar de supuesta.")
+        A("")
+
+    A("## Prueba interna, sin reajuste")
+    A("")
+    A("El artefacto se recargó del disco y se evaluó con el umbral ya "
+      "elegido. No se ajustó ni se eligió nada en este paso.")
+    A("")
+    m = resultado_prueba["metricas"]
+    A(_md_tabla(pd.DataFrame([
+        {"conjunto": "prueba", "exactitud": round(m["exactitud"], 4),
+         "precision": round(m["precision"], 4),
+         "sensibilidad": round(m["sensibilidad"], 4),
+         "F1": round(m["f1"], 4), "ROC-AUC": round(m["roc_auc"], 4)},
+        {"conjunto": "base mayoritaria", "exactitud": round(piso["exactitud"], 4),
+         "precision": round(piso["precision"], 4),
+         "sensibilidad": round(piso["sensibilidad"], 4),
+         "F1": round(piso["f1"], 4), "ROC-AUC": round(piso["roc_auc"], 4)}])))
+    A("")
+
+    A("## Matriz de confusión sobre prueba")
+    A("")
+    mc = resultado_prueba["matriz"]
+    A(_md_tabla(mc.reset_index().rename(columns={"index": ""})))
+    A("")
+    interp = evaluacion.interpretar_errores(mc)
+    A(f"- **Falsos positivos ({interp['falsos_positivos']:,}).** "
+      f"{interp['falso_positivo']}")
+    A(f"- **Falsos negativos ({interp['falsos_negativos']:,}).** "
+      f"{interp['falso_negativo']}")
+    if interp["razon_fn_sobre_fp"] is not None:
+        A("")
+        A(f"Hay {interp['razon_fn_sobre_fp']} falsos negativos por cada falso "
+          f"positivo. El umbral elegido por F1 no distingue entre los dos "
+          f"tipos de error; si se decidiera que el falso negativo cuesta más, "
+          f"la alternativa de la sección anterior es el camino para moverlo.")
+    A("")
+
+    A("## Análisis de errores por mapa")
+    A("")
+    err_mapa = evaluacion.errores_por(
+        partes["validacion"]["contexto"], partes["validacion"]["y"],
+        p_validacion, artefacto.umbral, "mapa_id")
+    A(_md_tabla(err_mapa.round(4)))
+    A("")
+    A("## Análisis de errores por estrategia")
+    A("")
+    err_est = evaluacion.errores_por(
+        partes["validacion"]["contexto"], partes["validacion"]["y"],
+        p_validacion, artefacto.umbral, "estrategia")
+    A(_md_tabla(err_est.round(4)))
+    A("")
+    A("Ambos análisis se hacen sobre validación: es donde está permitido mirar "
+      "para sacar conclusiones. La prueba se reporta una sola vez y no se usa "
+      "para diagnosticar.")
+    A("")
+
+    A("## Limitaciones")
+    A("")
+    A("- Los datos son sintéticos y provienen de estrategias simuladas por el "
+      "auxiliar: el modelo describe ese entorno, no a jugadores humanos ni al "
+      "videojuego comercial.")
+    A("- La probabilidad estimada no garantiza el desenlace. Es la frecuencia "
+      "con la que estados parecidos terminaron en muerte dentro de la ventana "
+      "de diez turnos en los datos observados.")
+    A("- La etiqueta excluye las ventanas no observables por el límite de 180 "
+      "turnos, de modo que los estados finales de partidas largas están "
+      "sub-representados.")
+    A("- `turno` quedó entre las variables conservadas pese a que su relación "
+      "con la etiqueta mezcla mecánica real y supervivencia: las partidas que "
+      "llegan a turnos altos son, por definición, las que no murieron antes.")
+    A("")
+    A("## Reproducibilidad")
+    A("")
+    A(_md_tabla(pd.DataFrame([{k: v for k, v in md.items() if k in (
+        "version_artefacto", "generado", "semilla", "python",
+        "scikit_learn", "pandas", "numpy")}])))
+    return "\n".join(L)
+
+
+def escribir_evaluacion(artefacto, eleccion: dict, partes: dict,
+                        p_validacion, resultado_prueba: dict, piso: dict,
+                        dir_reportes: str | Path) -> dict:
+    from src import evaluacion
+
+    d = Path(dir_reportes)
+    d.mkdir(parents=True, exist_ok=True)
+    salidas = {}
+
+    (d / "fase4_evaluacion.md").write_text(
+        reporte_evaluacion_markdown(artefacto, eleccion, partes, p_validacion,
+                                    resultado_prueba, piso),
+        encoding="utf-8")
+    salidas["markdown"] = d / "fase4_evaluacion.md"
+
+    eleccion["tabla"].to_csv(d / "fase4_umbral_validacion.csv", index=False,
+                             encoding="utf-8")
+    salidas["umbral_csv"] = d / "fase4_umbral_validacion.csv"
+
+    resultado_prueba["matriz"].to_csv(d / "fase4_matriz_confusion.csv",
+                                      encoding="utf-8")
+    salidas["matriz_csv"] = d / "fase4_matriz_confusion.csv"
+
+    m = resultado_prueba["metricas"]
+    pd.DataFrame([
+        {"conjunto": "prueba", **{k: round(v, 6) for k, v in m.items()}},
+        {"conjunto": "base_mayoritaria",
+         **{k: round(v, 6) for k, v in piso.items() if k != "clase_predicha"}},
+    ]).to_csv(d / "fase4_metricas.csv", index=False, encoding="utf-8")
+    salidas["metricas_csv"] = d / "fase4_metricas.csv"
+
+    for col, nombre in (("mapa_id", "mapa"), ("estrategia", "estrategia")):
+        evaluacion.errores_por(partes["validacion"]["contexto"],
+                               partes["validacion"]["y"], p_validacion,
+                               artefacto.umbral, col).to_csv(
+            d / f"fase4_errores_por_{nombre}.csv", index=False,
+            encoding="utf-8")
+        salidas[f"errores_{nombre}_csv"] = d / f"fase4_errores_por_{nombre}.csv"
+
+    evaluacion.distribucion_de_clases(partes).to_csv(
+        d / "fase4_distribucion_clases.csv", index=False, encoding="utf-8")
+    salidas["distribucion_csv"] = d / "fase4_distribucion_clases.csv"
+    return salidas

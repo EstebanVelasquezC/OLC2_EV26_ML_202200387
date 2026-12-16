@@ -98,6 +98,25 @@ vez sobre el entrenamiento completo.
 | `reportes/fase3_experimentos.md` | Las cuatro etapas, la base mayoritaria y el detalle de las 21 configuraciones |
 | `reportes/fase3_etapas.csv` | Los tres modelos por las cuatro etapas |
 
+```bash
+python ejecutar.py fase4
+```
+
+Ajusta el modelo elegido sobre entrenamiento, elige el umbral en validación,
+guarda el artefacto y lo evalúa sobre prueba sin reajuste. Toma unos 25
+segundos.
+
+| Salida | Contenido |
+| --- | --- |
+| `artefactos/modelo_ghostpredict.joblib` | Cadena completa: validación, características, selección y orden, preprocesamiento, modelo, umbral y metadatos |
+| `reportes/fase4_evaluacion.md` | Criterio de selección, umbral, prueba interna, matriz de confusión, errores y limitaciones |
+| `reportes/fase4_umbral_validacion.csv` | Las cinco métricas en los 91 umbrales evaluados |
+| `reportes/fase4_matriz_confusion.csv` | Matriz de confusión sobre prueba |
+| `reportes/fase4_metricas.csv` | Métricas del modelo final y de la base mayoritaria |
+| `reportes/fase4_errores_por_mapa.csv` | Análisis de errores por mapa |
+| `reportes/fase4_errores_por_estrategia.csv` | Análisis de errores por estrategia |
+| `reportes/fase4_distribucion_clases.csv` | Distribución de clases y tamaños reales por conjunto |
+
 ## Interfaz
 
 ```bash
@@ -140,6 +159,7 @@ python -m pytest tests/ -q
 | `tests/test_caracteristicas.py` | Distancias, ausencias y consistencia entrenamiento/inferencia |
 | `tests/test_seleccion.py` | Fuga, suministrabilidad desde la interfaz y evidencia cuantitativa |
 | `tests/test_experimentos.py` | Ajuste sin fuga, particiones constantes, base mayoritaria y reproducibilidad |
+| `tests/test_persistencia.py` | Inferencia sin reentrenar, orden de variables, umbral persistido y análisis de errores |
 
 ## Estructura
 
@@ -157,6 +177,8 @@ src/seleccion.py      selección con evidencia cuantitativa
 src/preprocesamiento.py  imputación, escalado y codificación ajustables
 src/modelos.py        los tres clasificadores y sus configuraciones
 src/experimentos.py   las cuatro etapas y el registro de resultados
+src/evaluacion.py     umbral, matriz de confusión y análisis de errores
+src/persistencia.py   el artefacto con toda su cadena de transformaciones
 src/reportes.py       reportes en Markdown y CSV
 app/main.py           interfaz Streamlit y navegación entre vistas
 app/estado.py         carga cacheada compartida por las vistas
@@ -175,6 +197,7 @@ docs/manual_tecnico.md  el porqué de cada decisión, organizado por criterio de
 | 1 · Carga, auditoría, integración y vista Datos | completa |
 | 2 · Limpieza, EDA, características y particiones | completa |
 | 3 · Entrenamiento y las cuatro etapas | completa |
+| 4 · Umbral, evaluación y persistencia | backend completo; faltan tres vistas |
 | 3 · Entrenamiento y ajuste de los tres modelos | pendiente |
 | 4 · Evaluación, interfaz y persistencia | pendiente |
 | 5 · Pruebas, documentación y Release | pendiente |

@@ -1,0 +1,3 @@
+conjunto,exactitud,precision,sensibilidad,f1,roc_auc
+prueba,0.833846,0.712615,0.814644,0.760222,0.91144
+base_mayoritaria,0.676671,0.0,0.0,0.0,0.5
