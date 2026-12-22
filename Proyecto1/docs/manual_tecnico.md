@@ -840,10 +840,32 @@ diagnosticar.
 | Evaluación | Métricas frente a la base mayoritaria, matriz de confusión interpretada, distribución de clases, barrido de umbral, etapas, errores por mapa y estrategia, y exportación |
 | Predicción | Laberinto interactivo de 15×13, estado editable, validación y resultado |
 
-La vista Entrenamiento **lee** el registro y además **ejecuta** un
-entrenamiento puntual con barra de progreso: el enunciado advierte que no se
-evalúa funcionalidad que solo se describa sin evidencia ejecutable, y reentrenar
-las 21 configuraciones desde el navegador serían 15–20 minutos.
+La vista Entrenamiento **lee** el registro de los 21 experimentos y además
+permite **seleccionar un modelo, ajustarlo y dejarlo activo**, que es lo que
+D.1 describe como «selección de modelo, configuración, ejecución y progreso» y
+lo que D pide al exigir «guardar y cargar el modelo» e «identificar el modelo
+activo».
+
+Tres decisiones sostienen esa funcionalidad:
+
+- **Una sola función construye el artefacto.** `src/ajuste_final.ajustar` la
+  llaman tanto la vista como `ejecutar.py fase4`. Si cada una armara la cadena
+  por su cuenta acabarían difiriendo en algún detalle y el artefacto dependería
+  de por dónde se generó.
+- **El umbral se reelige para cada modelo.** Es el punto más fácil de pasar por
+  alto: 0.53 es el óptimo del Random Forest, y heredarlo a una regresión
+  logística —cuyo óptimo es 0.50— sería aplicarle el corte de otro.
+- **El desajuste con los reportes se hace visible, no se impide.** Al activar
+  otro modelo, los reportes de evaluación siguen describiendo al anterior.
+  `escribir_evaluacion` deja constancia de a qué modelo describen en
+  `reportes/fase4_modelo.json`, y la vista Evaluación compara esa identidad con
+  la del artefacto activo y muestra un aviso rojo mientras no coincidan.
+
+Esa última decisión merece explicación. Lo correcto no es bloquear el cambio
+—el enunciado lo pide— sino impedir que pase inadvertido: lo que haría daño no
+es activar otro modelo, sino leer unas métricas creyendo que describen al que
+está prediciendo. Los reportes no se regeneran solos porque hacerlo implica
+evaluar sobre el conjunto de prueba, que debe tocarse lo menos posible.
 
 La vista Evaluación lee lo que `ejecutar.py fase4` calculó y no recalcula las
 métricas de prueba en cada recarga. Es deliberado: la prueba se evalúa una sola
@@ -915,6 +937,113 @@ que es lo único que permite pintar una celda concreta.
 
 El riesgo sube al acercarse una amenaza y baja si está vulnerable, de forma
 consistente con la mecánica del juego.
+
+---
+
+## 5I. Cumplimiento del documento de restricciones tecnológicas
+
+Cada punto del documento, con dónde se cumple.
+
+### 5I.1 Tecnologías utilizadas
+
+| Biblioteca | Versión | Para qué | Situación |
+| --- | --- | --- | --- |
+| pandas | 3.0.5 | Lectura, limpieza, integración y transformación | Permitida (§2) |
+| numpy | 2.5.3 | Operaciones numéricas | Permitida (§2) |
+| scikit-learn | 1.9.1 | Preprocesamiento, particiones, entrenamiento y evaluación | Permitida (§2) |
+| matplotlib | 3.11.2 | Gráficas del análisis exploratorio | Permitida (§2) |
+| joblib | 1.6.0 | Persistencia del modelo | Permitida (§2) |
+| streamlit | 1.68.0 | Interfaz gráfica | Permitida (§5) |
+| reportlab | 5.0.1 | Exportación del reporte a PDF | Auxiliar (§2): no sustituye ninguna etapa obligatoria |
+| pyarrow | 26.0.1 | Formato Parquet de los archivos intermedios | Auxiliar (§2) |
+| PyYAML | 6.0.3 | Lectura de `config/config.yaml` | Auxiliar (§2) |
+| pytest | 9.1.1 | Pruebas automatizadas | Auxiliar (§2) |
+
+No hay ninguna otra dependencia. Las cuatro auxiliares son de entrada y salida
+o de pruebas: ninguna interviene en la limpieza, el análisis, la ingeniería de
+características, el entrenamiento ni la evaluación.
+
+### 5I.2 Componentes de scikit-learn
+
+Los que el proyecto usa, todos nombrados en §2.1 salvo donde se indica:
+
+| Componente | Dónde |
+| --- | --- |
+| `SimpleImputer` | `preprocesamiento.py`, con `add_indicator=True` |
+| `StandardScaler` | `preprocesamiento.py`, solo para la regresión logística |
+| `OneHotEncoder` | `preprocesamiento.py`, con `handle_unknown="ignore"` |
+| `Pipeline`, `ColumnTransformer` | `preprocesamiento.py` y `persistencia.py` |
+| `StratifiedGroupKFold` | `particiones.py`, agrupando por `partida_id` |
+| `LogisticRegression`, `DecisionTreeClassifier`, `RandomForestClassifier` | `modelos.py` |
+| `confusion_matrix`, `roc_auc_score` | `evaluacion.py` y `experimentos.py` |
+| `BaseEstimator`, `TransformerMixin`, `clone` | Transformadores propios |
+| `mutual_info_classif` | `seleccion.py`, una de las tres medidas del criterio |
+
+**Dos componentes permitidos que no se usan, y por qué.**
+
+`GridSearchCV` está permitido, pero el recorrido de configuraciones está escrito
+como un bucle propio en `experimentos.py`. La razón es concreta: C.1 exige
+registrar el **tiempo de entrenamiento** de cada configuración, y el bucle
+propio permite medir por separado el tiempo de validación cruzada y el del
+ajuste final, además de registrar las cinco métricas con su desviación entre
+pliegues en el mismo CSV. Con `GridSearchCV` esa información saldría en otro
+formato y habría que reconstruirla.
+
+`DummyClassifier` también está permitido, y el modelo de referencia está
+implementado a mano en `experimentos.base_mayoritaria` porque escribirlo
+explícitamente deja a la vista qué hace el piso de comparación. Para que esa
+decisión no sea un riesgo,
+`test_la_base_mayoritaria_coincide_con_dummyclassifier` comprueba que las cinco
+métricas de la implementación propia coinciden exactamente con las de
+`DummyClassifier(strategy="most_frequent")`.
+
+### 5I.3 Prácticas prohibidas
+
+| Restricción | Situación |
+| --- | --- |
+| Herramientas de AutoML (§3.1) | Ninguna. Verificado por búsqueda en todo el proyecto |
+| Plataformas No-Code y Low-Code (§3.2) | Ninguna |
+| Automatización de limpieza, EDA e ingeniería (§3.3) | Todas las reglas están escritas explícitamente en `limpieza.py`, `eda.py`, `caracteristicas.py` y `seleccion.py`. No hay ningún reporte generado automáticamente |
+| Modelos preentrenados o servicios externos (§3.4) | Los tres clasificadores se ajustan con los datos del proyecto. Ningún import de red en `src/`, `app/` ni `ejecutar.py`; la aplicación funciona sin conexión |
+| Sustitución del aprendizaje supervisado (§3.5) | La predicción sale siempre de `predict_proba` del modelo ajustado |
+
+Sobre §3.5 conviene precisar tres cosas, porque el proyecto sí tiene reglas y
+umbrales, y el documento aclara cuándo son válidos:
+
+- **El umbral de 0.53** se aplica a la salida del modelo, no la sustituye. El
+  documento lo permite expresamente: «umbrales aplicados a la salida de un
+  modelo sí son válidos».
+- **Las reglas de validación** de la vista Predicción comprueban que el estado
+  sea coherente antes de predecir; no deciden el resultado. El documento también
+  las permite.
+- **Las características construidas** (Manhattan, BFS, amenazas) se calculan a
+  partir del estado actual, nunca simulando turnos futuros. El documento lo
+  permite igualmente.
+
+No se simula ninguna partida, no se consulta la etiqueta en inferencia, no se
+busca por identificador —`partida_id` se cataloga como metadato y queda fuera de
+las entradas del modelo— y todas las métricas y probabilidades que muestra la
+aplicación provienen de cálculos sobre el modelo entrenado.
+
+### 5I.4 Integridad de los datos y del entrenamiento (§4)
+
+| Exigencia | Dónde se cumple |
+| --- | --- |
+| Procesar los archivos originales y documentar las decisiones | Fase 1 completa; `docs/bitacora.md` |
+| No usar la variable objetivo ni información futura | `COLUMNAS_PROHIBIDAS` y verificación de que `dist_min_registrada` es instantánea (5F) |
+| Que una misma partida no se reparta entre conjuntos | Reparto por partida completa; `test_ninguna_partida_cruza_los_pliegues` |
+| Ajustar imputación y escalado solo con entrenamiento, y dentro de cada partición | `Pipeline` con `fit` por pliegue; `test_el_imputador_se_ajusta_solo_con_entrenamiento` lo comprueba contra las medianas reales |
+| Reservar la prueba para la evaluación final | El umbral se elige en validación; `evaluar_prueba` recibe el modelo y el umbral ya hechos |
+| No incorporar los datos privados de la calificación | El artefacto no se reentrena al predecir |
+
+### 5I.5 Interfaz (§5) y reproducibilidad (§6)
+
+Streamlit está expresamente permitido. La interfaz no sustituye ninguna etapa:
+convierte lo que el usuario introduce en las características que el modelo
+necesita usando **las mismas transformaciones ajustadas durante el
+entrenamiento**, porque van serializadas dentro del mismo artefacto.
+
+La predicción no reentrena nada: carga el artefacto y llama a `predict_proba`.
 
 ---
 
@@ -1021,7 +1150,7 @@ pipeline entero.
 
 ## 8. Verificación automatizada
 
-176 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
+184 pruebas. El enunciado advierte que no se evalúa funcionalidad que solo se
 describa sin evidencia ejecutable, de modo que las afirmaciones de este manual
 están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 
@@ -1040,6 +1169,7 @@ están respaldadas por pruebas que se ejecutan con `pytest tests/ -q`.
 | `test_seleccion.py` | 11 | Fuga, suministrabilidad desde la interfaz y evidencia cuantitativa |
 | `test_experimentos.py` | 12 | Ajuste sin fuga, particiones constantes, base mayoritaria y reproducibilidad |
 | `test_persistencia.py` | 13 | Inferencia sin reentrenar, orden de variables, umbral persistido y análisis de errores |
+| `test_ajuste_final.py` | 7 | Selección de modelo, umbral por modelo y correspondencia con los reportes |
 | `test_prediccion.py` | 23 | Dominios, coherencia medida contra los datos, derivadas y cordura del modelo |
 
 Las tres pruebas que respaldan los puntos más disputables de la rúbrica son
@@ -1094,7 +1224,7 @@ python ejecutar.py fase1      # carga, auditoría e integración          (~20 s
 python ejecutar.py fase2      # limpieza, particiones, EDA y variables  (~30 s)
 python ejecutar.py fase3      # entrenamiento y las cuatro etapas    (15-20 min)
 python ejecutar.py fase4      # umbral, evaluación y modelo final       (~30 s)
-python -m pytest tests/ -q    # 176 pruebas
+python -m pytest tests/ -q    # 184 pruebas
 streamlit run app/main.py     # interfaz
 ```
 

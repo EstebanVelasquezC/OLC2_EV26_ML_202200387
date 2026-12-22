@@ -52,6 +52,7 @@ def _modelo_activo() -> None:
         st.warning("No hay modelo persistido. Ejecute `python ejecutar.py fase4`.")
         return
     md = art.metadatos
+    _avisar_si_no_corresponden(art)
     st.caption(
         f"Modelo activo: **{NOMBRES.get(md['modelo'], md['modelo'])}** · "
         f"configuración {md['configuracion']} (`{md['parametros']}`) · etapa "
@@ -59,6 +60,42 @@ def _modelo_activo() -> None:
         f"{md['criterio_umbral']} · ajustado con "
         f"{md['entrenado_con_estados']:,} estados de "
         f"{md['entrenado_con_partidas']:,} partidas.")
+
+
+def _avisar_si_no_corresponden(art) -> None:
+    """Avisa si los reportes describen a un modelo distinto del activo.
+
+    Puede ocurrir legitimamente: la vista Entrenamiento permite activar otro
+    modelo, como pide D.1. Lo que no debe ocurrir es que pase inadvertido, y
+    que alguien lea estas metricas creyendo que describen al que esta
+    prediciendo.
+    """
+    ruta = DIR_REPORTES / "fase4_modelo.json"
+    if not ruta.exists():
+        return
+    import json
+    try:
+        descrito = json.loads(ruta.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return
+
+    mismo = (descrito.get("modelo") == art.metadatos.get("modelo")
+             and descrito.get("configuracion") == art.metadatos.get("configuracion")
+             and descrito.get("umbral") == art.umbral)
+    if mismo:
+        return
+
+    st.error(
+        f"**Las métricas de esta vista no describen al modelo activo.**\n\n"
+        f"Los reportes se generaron para "
+        f"**{NOMBRES.get(descrito.get('modelo'), descrito.get('modelo'))} · "
+        f"{descrito.get('configuracion')}** con umbral "
+        f"{descrito.get('umbral')}, y el modelo que predice ahora es "
+        f"**{NOMBRES.get(art.metadatos.get('modelo'), art.metadatos.get('modelo'))} · "
+        f"{art.metadatos.get('configuracion')}** con umbral {art.umbral:.2f}.\n\n"
+        f"Ejecute `python ejecutar.py fase4` para regenerar los reportes con el "
+        f"modelo activo, o vuelva a activar el anterior desde la vista "
+        f"Entrenamiento.")
 
 
 def _metricas_y_base() -> None:

@@ -137,7 +137,7 @@ aparece dos veces diciendo cosas diferentes: una de las dos miente y no se sabe
 cuál. Por eso se cuentan aparte y por eso que las colisiones sean 0 es lo que
 permite deduplicar con tranquilidad.
 
-En este paquete hay **21,956 filas repetidas enteras y 0 colisiones**.
+En este paquete hay **22,001 filas repetidas enteras y 0 colisiones**, repartidas entre las cinco fuentes.
 
 ### 4.4 Nulos y violaciones de dominio
 
@@ -257,12 +257,21 @@ venía cada nulo, y por eso las dos tablas conviven.
 
 ### 5.3 Variable objetivo
 
-Tres tablas:
+Primero las tres cifras globales —negativos, positivos y tasa— y debajo dos
+desgloses en paralelo: **por mapa** a la izquierda y **por estrategia** a la
+derecha. Cada uno es una gráfica de barras **con su tabla justo debajo**; la
+tabla queda fuera de pantalla hasta que se baja un poco.
 
-- **Global.** Cuántos positivos y negativos, y la tasa.
-- **Por mapa.** La tasa de pérdida de vida en cada uno de los cinco. Verá que
-  **M04 es claramente el más letal**: 0.4075 frente a 0.2976 del más benigno.
-  El mapa importa, y mucho.
+**Ojo con la cifra global.** Aquí dice **32.24%**, y en la vista Datos decía
+32.29%. No es una contradicción: aquella describe los 138,234 estados y esta
+solo el conjunto seleccionado arriba, que por defecto es entrenamiento. Al
+cambiar el selector la cifra cambia (validación 32.49%, prueba 32.33%). Que las
+tres sean parecidas es justamente lo que se busca del reparto.
+
+Los dos desgloses:
+
+- **Por mapa.** **M04 es claramente el más letal**, con 0.4075 frente a 0.2976
+  del más benigno. El mapa importa, y mucho.
 - **Por estrategia.** `recolector` pierde vida el 0.3791 de las veces y
   `hibrido` el 0.2661. Perseguir comida sale caro.
 
@@ -375,20 +384,51 @@ repartidos de la misma forma, para poder atribuir la mejora a esa capa.
 La tabla muestra el F1 de cada modelo en cada etapa. Léala de izquierda a
 derecha: si los números suben, cada etapa aportó algo.
 
-### 6.4 Entrenar una configuración
+### 6.4 Entrenar y activar un modelo
 
-Elija modelo y configuración y pulse **Entrenar**. Tarda segundos y muestra una
-barra de progreso, el tiempo que costó, cuántas variables usó y sus cinco
-métricas.
+Esta es la parte que el enunciado describe como «selección de modelo,
+configuración, ejecución y progreso».
 
-Sirve para comprobar en vivo que el entrenamiento funciona. El recorrido
-completo de las 21 configuraciones son 15–20 minutos y se corre con
-`python ejecutar.py fase3`, no desde el navegador.
+1. **Elija modelo y configuración.** Debajo se muestran los parámetros exactos
+   y la semilla que se van a usar.
+2. **Pulse Entrenar.** Ajusta la cadena completa sobre el conjunto de
+   entrenamiento, con barra de progreso. Tarda entre unos segundos y un minuto
+   según el modelo.
+3. **Lea las métricas.** Son de **validación**; el conjunto de prueba queda
+   reservado.
+4. **Si quiere, pulse Guardar como modelo activo.** A partir de ese momento la
+   vista Predicción usa ese modelo.
 
-Las cifras que devuelve son de **validación**. El conjunto de prueba no se toca
-aquí.
+**El umbral se recalcula para el modelo que entrena.** No hereda el del
+anterior, y eso importa: 0.53 es el punto de corte óptimo del Random Forest, y
+la regresión logística tiene el suyo, 0.50. Aplicarle a un modelo el corte
+calibrado para otro daría peores resultados sin motivo.
 
----
+Es exactamente el mismo procedimiento que ejecuta `python ejecutar.py fase4`:
+las dos rutas llaman a la misma función, así que el modelo guardado es idéntico
+se genere desde donde se genere.
+
+### 6.5 Qué pasa con los reportes al activar otro modelo
+
+Los reportes de la vista Evaluación —métricas sobre prueba, matriz de
+confusión, análisis de errores— se generaron para **un modelo concreto**. Si
+activa otro desde aquí, esos reportes siguen describiendo al anterior.
+
+La aplicación no se lo oculta: **la vista Evaluación muestra un aviso rojo**
+mientras el modelo activo y el modelo de los reportes no coincidan, diciendo
+cuál es cada uno.
+
+Para que vuelvan a corresponderse tiene dos caminos:
+
+- **Regenerar los reportes** con el modelo nuevo: `python ejecutar.py fase4`
+  evalúa sobre prueba, reescribe las métricas, la matriz, los análisis de
+  errores y el PDF.
+- **Volver a activar el modelo anterior** desde esta misma vista.
+
+**Por qué no se regeneran solos.** Regenerar implica evaluar sobre el conjunto
+de prueba, y ese conjunto debe tocarse lo menos posible: existe para medir una
+vez, no para consultarlo cada vez que alguien prueba una configuración.
+Dejarlo como un paso explícito mantiene esa disciplina a la vista.
 
 ## 7. Vista Evaluación
 

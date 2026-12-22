@@ -1,6 +1,6 @@
 # Fase 4 — Evaluación, umbral y prueba interna
 
-Modelo final: **E4 · random_forest · RF-grande** (`class_weight=balanced_subsample, max_depth=None, max_leaf_nodes=1024, n_estimators=300`), ajustado con 96,599 estados de 1,070 partidas en 18.72 s.
+Modelo final: **E4 · random_forest · RF-grande** (`class_weight=balanced_subsample, max_depth=None, max_leaf_nodes=1024, n_estimators=300`), ajustado con 96,599 estados de 1,070 partidas en 16.88 s.
 
 ## Criterio de selección
 
@@ -87,4 +87,4 @@ Ambos análisis se hacen sobre validación: es donde está permitido mirar para 
 
 | version_artefacto | generado | semilla | python | scikit_learn | pandas | numpy |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1.0.0 | 2026-12-16T02:33:55+00:00 | 20,262,026 | 3.12.2 | 1.9.1 | 3.0.5 | 2.5.3 |
+| 1.0.0 | 2026-12-18T06:15:32+00:00 | 20,262,026 | 3.12.2 | 1.9.1 | 3.0.5 | 2.5.3 |

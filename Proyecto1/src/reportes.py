@@ -662,6 +662,18 @@ def escribir_evaluacion(artefacto, eleccion: dict, partes: dict,
         d / "fase4_distribucion_clases.csv", index=False, encoding="utf-8")
     salidas["distribucion_csv"] = d / "fase4_distribucion_clases.csv"
 
+    # Los reportes describen a UN modelo concreto. Si despues se activa otro
+    # desde la interfaz, hay que poder detectarlo: por eso queda escrita su
+    # identidad junto a las cifras.
+    import json
+    (d / "fase4_modelo.json").write_text(json.dumps({
+        "modelo": artefacto.metadatos.get("modelo"),
+        "configuracion": artefacto.metadatos.get("configuracion"),
+        "umbral": artefacto.umbral,
+        "generado": artefacto.metadatos.get("generado"),
+    }, indent=2, ensure_ascii=False), encoding="utf-8")
+    salidas["modelo_json"] = d / "fase4_modelo.json"
+
     # El PDF se arma con los mismos objetos que los CSV, no releyendolos, para
     # que las dos exportaciones no puedan divergir.
     from src import pdf

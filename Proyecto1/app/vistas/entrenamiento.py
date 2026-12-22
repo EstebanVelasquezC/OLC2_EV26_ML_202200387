@@ -25,11 +25,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from app import estado as est
-from src import modelos
-from src import preprocesamiento as prep
-from src.experimentos import ETIQUETA, metricas
-from src import particiones
+from src import ajuste_final, modelos, persistencia
 
 RAIZ = Path(__file__).resolve().parents[2]
 NOMBRES = {"regresion_logistica": "Regresión logística",
@@ -40,6 +36,21 @@ NOMBRES = {"regresion_logistica": "Regresión logística",
 def _tabla(df: pd.DataFrame, estirar: bool = True) -> None:
     st.dataframe(df, width="stretch" if estirar else "content",
                  hide_index=True)
+
+
+def _modelo_activo() -> None:
+    """Nombra el modelo que predice ahora mismo y de donde salio."""
+    try:
+        art = persistencia.cargar(RAIZ / "artefactos")
+    except FileNotFoundError:
+        st.info("No hay ningún modelo activo todavía. Se genera con "
+                "`python ejecutar.py fase4`.")
+        return
+    md = art.metadatos
+    st.info(
+        f"**Modelo activo: {NOMBRES.get(md['modelo'], md['modelo'])} · "
+        f"{md['configuracion']}** · umbral {art.umbral:.2f} · origen: "
+        f"{md.get('origen', 'ejecutar.py fase4')}.")
 
 
 def _registro() -> pd.DataFrame | None:
@@ -87,11 +98,23 @@ def _mostrar_registro(reg: pd.DataFrame) -> None:
                        "registro.csv", "text/csv", key="dl_registro")
 
 
+CLAVE_ULTIMO = "entrenamiento_ultimo"
+
+
 def _entrenar_en_vivo() -> None:
-    st.subheader("Entrenar una configuración")
-    st.caption("Ajusta una configuración y la mide en validación. Tarda "
-               "segundos. El recorrido completo de las 21 se corre con "
-               "`python ejecutar.py fase3`.")
+    """Seleccion de modelo, configuracion, ejecucion, progreso y guardado.
+
+    Es lo que D.1 pide de esta vista. El modelo se ajusta con la **misma**
+    funcion que usa `ejecutar.py fase4`, de modo que el artefacto es el mismo
+    se genere por donde se genere.
+
+    El umbral se reelige para el modelo entrenado. Heredar el 0.53 del Random
+    Forest a una regresion logistica seria aplicarle el corte de otro modelo.
+    """
+    st.subheader("Entrenar y activar un modelo")
+    st.caption("Ajusta la cadena completa sobre entrenamiento, elige su umbral "
+               "en validación y permite dejarlo activo para la vista "
+               "Predicción.")
 
     c1, c2 = st.columns(2)
     with c1:
@@ -109,46 +132,73 @@ def _entrenar_en_vivo() -> None:
                f"`{modelos.SEMILLA}` · escalado "
                f"{'sí' if familia.escalar else 'no'}")
 
-    if not st.button("Entrenar", type="primary", key="btn_entrenar"):
+    if st.button("Entrenar", type="primary", key="btn_entrenar"):
+        barra = st.progress(0.0, text="Preparando los conjuntos...")
+
+        def avance(fraccion, texto):
+            barra.progress(fraccion, text=texto)
+
+        datos = ajuste_final.preparar()
+        artefacto, eleccion, _ = ajuste_final.ajustar(
+            familia, cfg, datos, ajuste_final.ORIGEN_INTERFAZ,
+            modelos.SEMILLA, avance)
+        st.session_state[CLAVE_ULTIMO] = {
+            "artefacto": artefacto, "eleccion": eleccion,
+            "etiqueta": f"{NOMBRES.get(nombre, nombre)} · {etiqueta}"}
+
+    ultimo = st.session_state.get(CLAVE_ULTIMO)
+    if not ultimo:
         return
 
-    barra = st.progress(0.0, text="Preparando los conjuntos...")
-    conjuntos, _ = est.datos_de_modelado(str(est.DIR_RAW_POR_DEFECTO))
-    if conjuntos is None:
-        st.error("No se pudo preparar el conjunto de modelado. Revise la vista "
-                 "Datos.")
-        return
+    art, el = ultimo["artefacto"], ultimo["eleccion"]
+    md = art.metadatos
+    st.success(f"**{ultimo['etiqueta']}** ajustado en "
+               f"{md['segundos_ajuste']} s con {len(art.columnas_base)} "
+               f"variables de entrada.")
 
-    tr, va = conjuntos["entrenamiento"], conjuntos["validacion"]
-    columnas = [c for c in tr.columns if c not in prep.NO_PREDICTORAS]
-    X, y = tr[columnas], pd.to_numeric(tr[ETIQUETA]).astype(int)
-
-    barra.progress(0.25, text="Ajustando el modelo...")
-    pipe, tipos = prep.construir(familia.instanciar(cfg), X, familia.escalar)
-    t0 = time.perf_counter()
-    pipe.fit(X, y)
-    segundos = time.perf_counter() - t0
-
-    barra.progress(0.8, text="Midiendo sobre validación...")
-    y_va = pd.to_numeric(va[ETIQUETA]).astype(int)
-    p = pipe.predict_proba(va[columnas])[:, 1]
-    m = metricas(y_va, p)
-    barra.progress(1.0, text="Listo.")
-
-    st.success(f"Ajustado en {segundos:.1f} s con {len(columnas)} variables "
-               f"de entrada ({len(tipos['numericas'])} numéricas, "
-               f"{len(tipos['categoricas'])} categóricas).")
     _tabla(pd.DataFrame([{
-        "modelo": NOMBRES.get(nombre, nombre), "configuración": etiqueta,
-        "semilla": modelos.SEMILLA, "segundos": round(segundos, 2),
-        **{k: round(v, 4) for k, v in m.items()}}]))
-    st.caption("Cifras de validación. El conjunto de prueba queda reservado "
-               "para la evaluación final.")
+        "modelo": ultimo["etiqueta"], "semilla": md["semilla"],
+        "segundos": md["segundos_ajuste"], "umbral": el["umbral"],
+        "F1": round(el["f1"], 4), "precision": round(el["precision"], 4),
+        "sensibilidad": round(el["sensibilidad"], 4),
+        "exactitud": round(el["exactitud"], 4),
+        "ROC-AUC": round(el["roc_auc"], 4)}]))
+    st.caption(f"Cifras de validación; el conjunto de prueba queda reservado. "
+               f"El umbral {el['umbral']:.2f} se eligió para **este** modelo, "
+               f"no se heredó del anterior.")
+
+    activo = _identidad_activa()
+    nuevo = ajuste_final.identidad(art)
+    if activo == nuevo:
+        st.caption("Este modelo ya es el activo.")
+        return
+
+    st.warning(
+        "Activarlo reemplaza el modelo que usa la vista Predicción. Los "
+        "reportes de evaluación seguirán describiendo al anterior hasta que "
+        "vuelva a ejecutar `python ejecutar.py fase4`, y la vista Evaluación lo "
+        "avisará mientras no coincidan.")
+    if st.button("Guardar como modelo activo", key="btn_activar"):
+        ruta = persistencia.guardar(art, RAIZ / "artefactos")
+        st.success(f"Modelo activo actualizado: **{ultimo['etiqueta']}**, "
+                   f"umbral {art.umbral:.2f}. Guardado en "
+                   f"`{ruta.relative_to(RAIZ)}`.")
+        st.cache_resource.clear()
+
+
+def _identidad_activa() -> str | None:
+    try:
+        return ajuste_final.identidad(persistencia.cargar(RAIZ / "artefactos"))
+    except FileNotFoundError:
+        return None
 
 
 def render() -> None:
     st.title("Entrenamiento")
     st.caption("Registro de experimentos y entrenamiento de una configuración.")
+
+    _modelo_activo()
+    st.divider()
 
     reg = _registro()
     if reg is None:

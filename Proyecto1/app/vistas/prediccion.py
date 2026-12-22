@@ -295,7 +295,8 @@ def _mostrar_resultado(art, est: dict, revision) -> None:
         f"Modelo activo: **{md['modelo']}** · configuración "
         f"{md['configuracion']} ({md['parametros']}) · etapa {md['etapa']} · "
         f"umbral elegido por {md['criterio_umbral']} · artefacto "
-        f"{md['version_artefacto']} generado el {md['generado'][:10]}.")
+        f"{md['version_artefacto']} generado el {md['generado'][:10]} con "
+        f"`ejecutar.py fase4`.")
     st.info(
         "La probabilidad **no garantiza el desenlace**: es la frecuencia con "
         "la que estados parecidos terminaron en una pérdida de vida dentro de "

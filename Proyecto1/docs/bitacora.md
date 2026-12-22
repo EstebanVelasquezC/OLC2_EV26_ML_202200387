@@ -1821,3 +1821,260 @@ Un script comprueba que cada cifra del manual coincida con los archivos
 generados: las cinco métricas, los cuatro cuadrantes de la matriz, las tasas por
 conjunto, el mapa más letal y el más difícil, el umbral, el número de
 configuraciones y la semilla. Todas cuadran.
+
+---
+
+## 2026-12-15 · El entrenamiento de la vista no reemplaza al modelo activo
+
+### D76 — Una ambigüedad que encontró una pregunta, no una prueba
+
+Surgió al revisar la aplicación: si se entrena una regresión logística con el
+botón de la vista Entrenamiento y después se va a Predicción, el **Modelo
+activo** sigue diciendo *Random Forest · RF-grande*. ¿Es un error?
+
+**No lo es, pero la interfaz no lo decía, y esa falta de aviso sí era un
+defecto.**
+
+**Comportamiento real, verificado.** El botón ajusta la configuración elegida en
+memoria, la mide sobre validación, muestra las cifras y la descarta. No escribe
+ningún artefacto. La vista Predicción carga siempre
+`artefactos/modelo_ghostpredict.joblib`, que produce `ejecutar.py fase4`.
+
+**Por qué debe ser así.** El modelo que predice es el que eligió el criterio
+documentado sobre las 21 configuraciones, y es el mismo que respaldan las
+métricas del reporte, la matriz de confusión y el umbral de 0.53. Si un clic lo
+reemplazara, bastaría probar una configuración cualquiera para dejar
+prediciendo un modelo peor, y el reporte pasaría a describir a un modelo que ya
+no responde. La evaluación publicada y el modelo activo dejarían de
+corresponderse, que es exactamente lo que C.3 pretende evitar al exigir evaluar
+el modelo final sin reajuste.
+
+Dicho de otro modo: elegir el modelo final es una decisión metodológica con
+evidencia detrás, no un clic.
+
+**Corrección.** La vista Entrenamiento ahora abre con un aviso que nombra el
+modelo activo y dice explícitamente que entrenar no lo reemplaza, y tras cada
+entrenamiento repite que ese modelo no se guarda. La vista Predicción indica que
+su artefacto viene de `ejecutar.py fase4`. El manual de usuario gana una sección
+que explica la razón y cuál es el camino correcto si de verdad se quiere cambiar
+el modelo que predice: volver a correr las fases 3 y 4, que regeneran el
+artefacto **y** todos los reportes que lo describen.
+
+Vale la pena anotar cómo apareció: no la encontró ninguna prueba, porque el
+comportamiento era el correcto. La encontró alguien preguntando qué esperaba
+ver. Las pruebas comprueban lo que el programa hace; no comprueban que el
+usuario pueda entenderlo.
+
+---
+
+## 2026-12-17 · Revisión contra el documento de restricciones tecnológicas
+
+El curso publicó un documento de restricciones aparte del enunciado. Repaso
+punto por punto, con verificaciones ejecutadas.
+
+### D77 — Resultado: cumple, con dos cosas que corregir o justificar
+
+**Dependencias.** Las diez del `requirements.txt`: seis están nombradas
+expresamente como permitidas (pandas, numpy, scikit-learn, matplotlib, joblib,
+streamlit) y cuatro son auxiliares de entrada/salida o pruebas (reportlab,
+pyarrow, PyYAML, pytest). El §2 permite auxiliares que no sustituyan etapas
+obligatorias, y ninguna de esas cuatro interviene en limpieza, análisis,
+ingeniería, entrenamiento ni evaluación.
+
+**Herramientas prohibidas.** Búsqueda de las 23 nombradas en §3.1 a §3.4 sobre
+todo el proyecto: cero coincidencias reales. Los únicos aciertos fueron el color
+`orange` de la interfaz y `pd.errors` de pandas.
+
+**§3.3 es donde el proyecto está más fuerte.** Prohíbe automatizar la limpieza,
+el EDA y la ingeniería de características. Todo eso está escrito a mano con sus
+reglas explícitas, y cada decisión tiene su justificación en este documento. No
+hay un solo reporte generado automáticamente.
+
+**§3.5 merece precisión**, porque el proyecto sí tiene reglas y umbrales:
+
+- El umbral 0.53 se aplica **a la salida** del modelo. El documento lo permite:
+  «umbrales aplicados a la salida de un modelo sí son válidos».
+- Las reglas de validación comprueban coherencia **antes** de predecir; no
+  deciden el resultado. También permitidas expresamente.
+- Las características se calculan del estado actual, sin simular turnos
+  futuros. Igualmente permitidas.
+
+La predicción sale siempre de `predict_proba` del modelo ajustado.
+
+### D78 — Un import muerto
+
+`src/evaluacion.py` importaba `precision_recall_curve` y no lo usaba: quedó de
+una versión anterior del barrido de umbral, antes de escribirlo como rejilla
+explícita. Eliminado.
+
+No es una infracción de nada, pero un import sin usar en un proyecto que se
+defiende línea por línea es una pregunta gratuita que conviene no dejar servida.
+
+### D79 — Dos componentes permitidos que el proyecto no usa, y por qué
+
+El §2.1 nombra `GridSearchCV` y `DummyClassifier` como permitidos. El proyecto
+no usa ninguno de los dos, y vale la pena tener la razón lista.
+
+**`GridSearchCV`.** El recorrido de las 21 configuraciones es un bucle propio en
+`experimentos.py`. La razón es concreta: C.1 exige registrar el **tiempo de
+entrenamiento** de cada configuración, y el bucle permite medir por separado el
+tiempo de validación cruzada y el del ajuste final, y guardar las cinco métricas
+con su desviación entre pliegues en el mismo CSV. Con `GridSearchCV` esa
+información saldría en otro formato y habría que reconstruirla.
+
+**`DummyClassifier`.** El modelo de referencia está escrito a mano en
+`base_mayoritaria`, porque hacerlo explícito deja a la vista qué hace el piso de
+comparación en lugar de esconderlo tras una llamada.
+
+Pero implementar uno mismo algo que ya existe tiene un riesgo evidente:
+equivocarse y no enterarse. Así que añadí
+`test_la_base_mayoritaria_coincide_con_dummyclassifier`, que comprueba que las
+cinco métricas de la implementación propia coinciden **exactamente** con las de
+`DummyClassifier(strategy="most_frequent")`. Coinciden al sexto decimal.
+
+Esa es la forma honesta de defender una implementación propia: escribirla para
+que se entienda y verificar contra la canónica que es correcta.
+
+### Dónde quedó documentado
+
+El manual técnico gana la sección **5I**, con el cumplimiento punto por punto:
+tecnologías, componentes de scikit-learn usados y no usados, prácticas
+prohibidas, integridad de datos, interfaz y reproducibilidad.
+
+### Estado de las pruebas
+
+```
+177 passed
+```
+
+---
+
+## 2026-12-17 · Dos cifras del manual que no coincidían con la aplicación
+
+Surgió preparando la narración del video: al comparar el manual con lo que
+muestra la pantalla aparecieron dos discrepancias. Ninguna afecta al modelo,
+pero las dos se habrían notado en cámara.
+
+### D80 — El total de duplicados estaba mal: 21,956 en vez de 22,001
+
+El manual de usuario decía «21,956 filas repetidas enteras». La vista Datos
+muestra **22,001**, que es la suma de las cinco fuentes: 45 + 4,147 + 16,588 +
+1,176 + 45.
+
+La diferencia son exactamente 45, los duplicados de `game_metadata`, así que
+la cifra venía de una suma de cuatro fuentes en lugar de cinco. Corregida.
+
+Aparecía **una sola vez** en todo el proyecto: ni la bitácora ni el manual
+técnico citan ese total, así que el arreglo quedó contenido en esa línea. Lo
+verifiqué con una búsqueda antes de tocar nada, en lugar de corregir y suponer.
+
+### D81 — Una misma cifra con dos ámbitos distintos
+
+El manual decía que la tasa de positivos es 32.29%. Es cierta para los 138,234
+estados, y así aparece en la vista Datos. Pero la vista Exploración analiza el
+**conjunto seleccionado**, que por defecto es entrenamiento, y ahí la cifra es
+**32.24%**.
+
+Las dos son correctas; lo que faltaba era decir de qué conjunto habla cada una.
+Sin esa aclaración, alguien que compare las dos vistas concluye que una de las
+dos está mal.
+
+Añadido al manual, junto con las tasas de los otros dos conjuntos (validación
+32.49%, prueba 32.33%) y la observación de que **el parecido entre las tres es
+justamente lo que se busca del reparto**.
+
+### Y una confusión de interfaz que no es un error
+
+La tabla de tasa por mapa parecía no existir. Sí existe: está **debajo de su
+gráfica de barras**, y queda fuera de pantalla hasta que se baja. El manual
+ahora lo dice explícitamente.
+
+No lo cambié en la interfaz porque la disposición —gráfica arriba, tabla
+debajo, mapa y estrategia en paralelo— es la correcta para comparar los dos
+desgloses de un vistazo. El problema era de documentación, no de diseño.
+
+### La lección
+
+Las tres cosas salieron de lo mismo: leer el documento al lado de la pantalla
+en vez de por separado. Las pruebas comprueban que las cifras del código sean
+correctas; no comprueban que lo que está escrito en prosa coincida con lo que
+el usuario ve.
+
+---
+
+## 2026-12-18 · Corrección: el usuario sí debe poder cambiar el modelo activo
+
+### D82 — Me equivoqué en D76, y el enunciado lo dice en tres sitios
+
+En D76 decidí que entrenar desde la vista fuera una demostración que se
+descarta, y lo justifiqué diciendo que elegir el modelo final es una decisión
+metodológica y no un clic. La preocupación era real; la conclusión, equivocada.
+
+Releyendo el enunciado:
+
+- **D.1, vista Entrenamiento: «Selección de modelo, configuración, ejecución y
+  progreso».** Si la selección no afecta a nada, no es una selección.
+- **D: «Identificar el modelo activo».** La palabra *activo* solo tiene sentido
+  si puede cambiar. Con un único modelo inmutable se diría «el modelo».
+- **D: «Guardar y cargar el modelo…».** *Guardar* es una acción que la
+  aplicación debe ofrecer, no algo que solo haga un script.
+
+Había resuelto una tensión real bloqueando el requisito en lugar de hacer
+visible la consecuencia.
+
+### D83 — La corrección: permitir el cambio y exponer el desajuste
+
+**La vista ahora entrena y activa.** Selección de modelo y configuración,
+ejecución con barra de progreso, métricas de validación, y un botón para
+guardar el modelo como activo.
+
+**Una sola función construye el artefacto.** `src/ajuste_final.ajustar` la
+llaman la vista y `ejecutar.py fase4`. Antes la lógica vivía dentro de
+`fase4`; si la hubiera copiado a la vista, las dos habrían acabado difiriendo
+en algún detalle —el orden de las variables, los metadatos— y el artefacto
+dependería de por dónde se generó. Tras refactorizar, la fase 4 produce
+exactamente las mismas cifras: umbral 0.53, F1 de prueba 0.7602, ROC-AUC
+0.9114.
+
+**El umbral se reelige para cada modelo.** Es lo que más fácil habría sido
+pasar por alto. Medido: el Random Forest tiene su óptimo en 0.53 y la regresión
+logística en **0.50**. Heredar el umbral sería aplicarle a un modelo el corte
+calibrado para otro.
+
+**El desajuste con los reportes se hace visible.** `escribir_evaluacion` deja
+constancia en `reportes/fase4_modelo.json` de a qué modelo describen las
+cifras, y la vista Evaluación compara esa identidad con la del artefacto
+activo. Si no coinciden, muestra un aviso rojo nombrando los dos y diciendo qué
+hacer.
+
+Probado de punta a punta: activando la regresión logística desde la vista, la
+Evaluación avisa de que «los reportes se generaron para Random Forest ·
+RF-grande con umbral 0.53, y el modelo que predice ahora es Regresión logística
+· LR-base con umbral 0.50».
+
+**Por qué los reportes no se regeneran solos.** Regenerarlos implica evaluar
+sobre el conjunto de prueba, que debe tocarse lo menos posible: existe para
+medir una vez, no para consultarlo cada vez que alguien prueba una
+configuración. Dejarlo como un paso explícito mantiene esa disciplina a la
+vista en lugar de erosionarla en silencio.
+
+### Lo que aprendí de este error
+
+La preocupación que me llevó a D76 era legítima: si un clic puede reemplazar el
+modelo, las métricas publicadas pueden dejar de describir al que responde. Lo
+que estaba mal era el remedio. **Cuando una preocupación válida choca con un
+requisito, lo que hay que cambiar es el remedio, no el requisito.** La solución
+correcta no era impedir el cambio: era hacer que el cambio no pudiera pasar
+inadvertido.
+
+Y lo encontró una pregunta, no una prueba. Las pruebas comprobaban que el
+comportamiento implementado fuera correcto; no que fuera el comportamiento
+pedido.
+
+### Estado de las pruebas
+
+```
+184 passed
+  tests/test_ajuste_final.py  7  seleccion de modelo, umbral por modelo,
+                                 guardado y correspondencia con los reportes
+```

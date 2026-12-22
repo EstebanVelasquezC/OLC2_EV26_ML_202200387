@@ -1,0 +1,6 @@
+{
+  "modelo": "random_forest",
+  "configuracion": "RF-grande",
+  "umbral": 0.53,
+  "generado": "2026-12-18T06:15:32+00:00"
+}

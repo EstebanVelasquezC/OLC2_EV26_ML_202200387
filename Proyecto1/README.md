@@ -199,6 +199,7 @@ src/seleccion.py      selección con evidencia cuantitativa
 src/preprocesamiento.py  imputación, escalado y codificación ajustables
 src/modelos.py        los tres clasificadores y sus configuraciones
 src/experimentos.py   las cuatro etapas y el registro de resultados
+src/ajuste_final.py   ajuste del modelo activo, compartido por el CLI y la app
 src/evaluacion.py     umbral, matriz de confusión y análisis de errores
 src/persistencia.py   el artefacto con toda su cadena de transformaciones
 src/validacion.py     validación y derivación del estado de la interfaz

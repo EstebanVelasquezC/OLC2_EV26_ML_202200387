@@ -208,3 +208,39 @@ def test_la_configuracion_queda_registrada_por_escrito():
             vistos |= set(cfg.parametros)
         faltan = exigidos[familia.nombre] - vistos
         assert not faltan, f"{familia.nombre}: sin explorar {faltan}"
+
+
+# --------------------------------------------------------------------------
+# Equivalencia con el componente canónico de scikit-learn
+# --------------------------------------------------------------------------
+def test_la_base_mayoritaria_coincide_con_dummyclassifier(e4):
+    """El documento de restricciones permite `DummyClassifier` para construir
+    el modelo de referencia. Aquí está implementado a mano, porque escribirlo
+    explícitamente deja a la vista qué hace exactamente el piso de comparación.
+
+    Esta prueba cierra el círculo: comprueba que la implementación propia da
+    exactamente lo mismo que la herramienta canónica. Implementarlo uno mismo
+    sin verificar la equivalencia sería arriesgarse a un piso equivocado.
+    """
+    import numpy as np
+    from sklearn.dummy import DummyClassifier
+    from sklearn.metrics import (accuracy_score, f1_score, precision_score,
+                                 recall_score)
+
+    _, datos = e4
+    y_tr = datos["entrenamiento"]["y"]
+    y_ev = datos["prueba"]["y"]
+
+    propio = base_mayoritaria(y_tr, y_ev)
+
+    referencia = DummyClassifier(strategy="most_frequent")
+    referencia.fit(np.zeros((len(y_tr), 1)), y_tr)
+    pred = referencia.predict(np.zeros((len(y_ev), 1)))
+
+    assert propio["clase_predicha"] == int(pred[0])
+    assert propio["exactitud"] == pytest.approx(accuracy_score(y_ev, pred))
+    assert propio["f1"] == pytest.approx(f1_score(y_ev, pred, zero_division=0))
+    assert propio["precision"] == pytest.approx(
+        precision_score(y_ev, pred, zero_division=0))
+    assert propio["sensibilidad"] == pytest.approx(
+        recall_score(y_ev, pred, zero_division=0))
