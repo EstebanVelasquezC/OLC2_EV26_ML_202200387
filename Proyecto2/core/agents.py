@@ -81,7 +81,8 @@ class AgenteTabular(Agente):
 
     def configuracion(self):
         return {
-            "algoritmo": self.nombre, "alfa": self.alfa, "gamma": self.gamma,
+            "algoritmo": self.nombre, "clave": self.clave,
+            "alfa": self.alfa, "gamma": self.gamma,
             "epsilon_inicial": self.epsilon_inicial, "epsilon_min": self.epsilon_min,
             "decaimiento": self.decaimiento, "semilla_agente": self.semilla,
         }
@@ -115,6 +116,7 @@ class QLearning(AgenteTabular):
     """Objetivo: r + gamma * max_a' Q(s', a'). En paso terminal, solo r."""
 
     nombre = "Q-Learning"
+    clave = "qlearning"
 
     def elegir(self, observacion):
         return self.politica(indice_de_observacion(observacion))
@@ -132,6 +134,7 @@ class Sarsa(AgenteTabular):
     """Objetivo: r + gamma * Q(s', a'), con la a' que realmente se ejecutara."""
 
     nombre = "SARSA"
+    clave = "sarsa"
 
     def reiniciar_episodio(self, semilla_clima):
         self.siguiente_accion = None

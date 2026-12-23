@@ -1,0 +1,42 @@
+{
+  "algoritmo": "SARSA",
+  "clave": "sarsa",
+  "alfa": 0.1,
+  "gamma": 0.95,
+  "epsilon_inicial": 1.0,
+  "epsilon_min": 0.05,
+  "decaimiento": 0.995,
+  "semilla_agente": 0,
+  "episodios": 2000,
+  "epsilon_final": 0.05,
+  "esquema_estado": {
+    "tupla": "(F, H_nivel, C, S_nivel)",
+    "indice": "((F * 5 + H_nivel) * 4 + C) * 4 + S_nivel",
+    "n_estados": 240,
+    "n_acciones": 4,
+    "fase": {
+      "0": "dias 1-30",
+      "1": "dias 31-60",
+      "2": "dias 61-90"
+    },
+    "h_nivel": {
+      "0": "0-29",
+      "1": "30-44",
+      "2": "45-75",
+      "3": "76-85",
+      "4": "86-100"
+    },
+    "clima": {
+      "0": "Soleado",
+      "1": "Nublado",
+      "2": "Lluvia ligera",
+      "3": "Lluvia fuerte"
+    },
+    "s_nivel": {
+      "0": "1-24",
+      "1": "25-49",
+      "2": "50-69",
+      "3": "70-100"
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "qlearning": "qlearning_c1",
+  "sarsa": "sarsa_c1"
+}

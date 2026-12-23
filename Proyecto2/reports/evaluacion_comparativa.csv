@@ -1,0 +1,6 @@
+agente,configuracion,temporadas,recompensa,crecimiento,salud,agua,supervivencia_pct,dias_optimos,dias
+Aleatorio,,100,-185.47,22.83,0.0,249.45,0.0,7.6,32.36
+Riego fijo,,100,-18.47,72.65,19.28,319.95,28.0,27.16,63.99
+Riego por umbral,,100,378.3,143.32,100.0,361.9,100.0,53.32,90.0
+Q-Learning,qlearning_c1,100,472.29,171.93,99.88,370.1,100.0,82.15,90.0
+SARSA,sarsa_c1,100,456.81,166.94,99.88,371.95,100.0,77.06,90.0

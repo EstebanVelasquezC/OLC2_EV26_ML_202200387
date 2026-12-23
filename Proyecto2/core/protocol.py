@@ -1,5 +1,7 @@
 """Protocolo comun: semillas, ejecucion de temporadas y metricas obligatorias."""
 
+from contextlib import contextmanager
+
 from core.env import Entorno
 
 SEMILLAS_VALIDACION = list(range(100000, 100100))
@@ -7,6 +9,22 @@ SEMILLAS_PRUEBA = list(range(200000, 200100))
 
 METRICAS = ("recompensa", "crecimiento", "salud", "agua",
             "sobrevivio", "dias_optimos", "dias")
+
+
+@contextmanager
+def modo_evaluacion(agente):
+    """Impone el protocolo de evaluacion del enunciado en los agentes tabulares:
+    epsilon = 0, empates por menor codigo de accion y tabla Q sin modificar.
+    Al salir restaura el modo previo para poder seguir entrenando."""
+    tabular = hasattr(agente, "evaluar_modo")
+    previo = agente.modo_evaluacion if tabular else None
+    if tabular:
+        agente.evaluar_modo(True)
+    try:
+        yield agente
+    finally:
+        if tabular:
+            agente.evaluar_modo(previo)
 
 
 def resumen(e):
@@ -61,21 +79,12 @@ def correr_temporada(entorno, agente, semilla_clima, aprender=False, traza=None)
 def evaluar(agente, semillas):
     """Evalua sobre un conjunto de semillas sin aprender.
 
-    Fuerza el protocolo de evaluacion del enunciado en los agentes tabulares:
-    epsilon = 0, empates por menor codigo de accion y tabla Q sin modificar.
-    Al terminar restaura el modo previo para poder seguir entrenando.
+    Impone el protocolo de evaluacion mediante modo_evaluacion().
     """
-    tabular = hasattr(agente, "evaluar_modo")
-    modo_previo = agente.modo_evaluacion if tabular else None
-    if tabular:
-        agente.evaluar_modo(True)
-    try:
+    with modo_evaluacion(agente):
         entorno = Entorno(semillas[0])
         return [dict(semilla=s, **correr_temporada(entorno, agente, s, aprender=False))
                 for s in semillas]
-    finally:
-        if tabular:
-            agente.evaluar_modo(modo_previo)
 
 
 def promedios(filas):
