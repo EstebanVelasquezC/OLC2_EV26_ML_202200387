@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgroMind</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <h1>AgroMind</h1>
+  <p>Optimizacion de riego mediante aprendizaje por refuerzo</p>
+</header>
+
+<nav class="pestanas">
+  <button class="pestana activa" data-vista="simular">Simular</button>
+  <button class="pestana" data-vista="entrenar">Entrenar</button>
+  <button class="pestana" data-vista="comparar">Comparar</button>
+</nav>
+
+<main>
+<section id="vista-simular" class="vista activa">
+  <div class="controles">
+    <label>Agente
+      <select id="sim-agente"></select>
+    </label>
+    <label>Semilla climatica
+      <input id="sim-semilla" type="number" value="200000" min="0">
+    </label>
+    <button id="btn-iniciar" class="primario">Iniciar temporada</button>
+    <button id="btn-dia" disabled>Siguiente dia</button>
+    <button id="btn-temporada" disabled>Temporada completa</button>
+    <button id="btn-reiniciar" disabled>Reiniciar</button>
+    <a id="btn-exportar" class="boton-enlace deshabilitado" href="/api/exportar/traza">Exportar traza CSV</a>
+  </div>
+
+  <div id="sim-vacio" class="aviso">Elige un agente y una semilla para iniciar una temporada.</div>
+
+  <div id="sim-panel" class="oculto">
+    <div class="tablero">
+      <div class="parcela" id="parcela">
+        <div class="cielo" id="cielo">
+          <div class="astro" id="astro"></div>
+          <div class="lluvia" id="lluvia"></div>
+          <div class="etiqueta-clima" id="etiqueta-clima"></div>
+        </div>
+        <div class="cultivo"><div class="planta" id="planta"></div></div>
+        <div class="suelo" id="suelo"></div>
+        <div class="pie-parcela">
+          <span id="pie-dia"></span>
+          <span id="pie-condicion" class="estado-pill"></span>
+        </div>
+      </div>
+
+      <div class="indicadores">
+        <div class="medidor"><span class="titulo">Humedad</span>
+          <div class="barra"><i id="barra-humedad"></i></div><b id="val-humedad"></b></div>
+        <div class="medidor"><span class="titulo">Salud</span>
+          <div class="barra"><i id="barra-salud"></i></div><b id="val-salud"></b></div>
+        <div class="medidor"><span class="titulo">Crecimiento</span>
+          <div class="barra"><i id="barra-crecimiento"></i></div><b id="val-crecimiento"></b></div>
+        <dl class="datos">
+          <div><dt>Fase</dt><dd id="val-fase"></dd></div>
+          <div><dt>Clima</dt><dd id="val-clima"></dd></div>
+          <div><dt>Estado discreto</dt><dd id="val-estado"></dd></div>
+          <div><dt>Ultima accion</dt><dd id="val-accion"></dd></div>
+          <div><dt>Recompensa del dia</dt><dd id="val-recompensa"></dd></div>
+          <div><dt>Recompensa acumulada</dt><dd id="val-acumulada"></dd></div>
+          <div><dt>Agua de riego</dt><dd id="val-agua"></dd></div>
+          <div><dt>Dias en rango optimo</dt><dd id="val-optimos"></dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <h3>Ultimos dias</h3>
+    <div class="tabla-envoltura">
+      <table id="tabla-traza">
+        <thead><tr><th>Dia</th><th>Clima</th><th>Estado</th><th>Accion</th>
+          <th>Humedad</th><th>Salud</th><th>Crecim.</th><th>Agua</th>
+          <th>Recompensa</th><th>Acumulada</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="vista-entrenar" class="vista">
+  <form id="form-entrenar" class="formulario">
+    <label>Algoritmo
+      <select id="ent-algoritmo">
+        <option value="qlearning">Q-Learning</option>
+        <option value="sarsa">SARSA</option>
+      </select>
+    </label>
+    <label>Episodios <input id="ent-episodios" type="number" value="2000" min="1" max="100000"></label>
+    <label>Alfa <input id="ent-alfa" type="number" value="0.1" step="0.01" min="0" max="1"></label>
+    <label>Gamma <input id="ent-gamma" type="number" value="0.95" step="0.01" min="0" max="1"></label>
+    <label>Epsilon inicial <input id="ent-epsilon" type="number" value="1.0" step="0.01" min="0" max="1"></label>
+    <label>Epsilon minimo <input id="ent-epsilon-min" type="number" value="0.05" step="0.01" min="0" max="1"></label>
+    <label>Decaimiento <input id="ent-decaimiento" type="number" value="0.995" step="0.001" min="0" max="1"></label>
+    <label>Semilla del agente <input id="ent-semilla" type="number" value="0" min="0"></label>
+    <label>Nombre de la tabla <input id="ent-nombre" type="text" placeholder="qlearning_interfaz"></label>
+    <button type="submit" class="primario">Iniciar entrenamiento</button>
+  </form>
+  <p class="nota">El entrenamiento corre sin animacion. La semilla climatica de cada episodio es su indice.</p>
+  <div id="ent-progreso" class="oculto">
+    <div class="barra grande"><i id="barra-entrenamiento"></i></div>
+    <p id="ent-texto"></p>
+  </div>
+</section>
+
+<section id="vista-comparar" class="vista">
+  <div class="controles">
+    <label>Conjunto
+      <select id="cmp-conjunto">
+        <option value="prueba">Prueba final (200000-200099)</option>
+        <option value="validacion">Validacion (100000-100099)</option>
+      </select>
+    </label>
+    <button id="btn-comparar" class="primario">Evaluar</button>
+    <button id="btn-exportar-cmp" disabled>Exportar CSV</button>
+  </div>
+  <p class="nota">Las tablas Q se cargan solo para evaluar: epsilon = 0, empates por menor
+    codigo de accion y sin modificar la tabla. No se vuelve a entrenar.</p>
+  <fieldset id="cmp-agentes" class="seleccion"><legend>Agentes</legend></fieldset>
+  <div id="cmp-resultado" class="tabla-envoltura oculto">
+    <table id="tabla-comparacion">
+      <thead><tr><th>Agente</th><th>Recompensa</th><th>Crecimiento</th><th>Salud</th>
+        <th>Agua (mm)</th><th>Supervivencia</th><th>Dias optimos</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+</main>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

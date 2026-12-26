@@ -38,6 +38,49 @@ enunciado: la tabla de tres dias consecutivos, el ejemplo de interaccion de la i
 las fronteras de las tablas de bandas, las condiciones terminales y las actualizaciones
 de Q-Learning y SARSA.
 
+## Uso
+
+Todos los scripts se ejecutan como modulos desde la raiz del proyecto.
+
+```bash
+# Entrenar una configuracion concreta
+python3 -m experiments.train qlearning --episodios 2000 --alfa 0.1 --gamma 0.95
+
+# Experimentacion completa: tres configuraciones por algoritmo y seleccion por validacion
+python3 -m experiments.tune
+
+# Prueba final de los cinco agentes y reportes CSV
+python3 -m experiments.evaluate
+
+# Graficas
+python3 -m experiments.plots
+
+# Aplicacion con interfaz grafica
+python3 -m app.server
+```
+
+La aplicacion queda en http://127.0.0.1:5000 y ofrece tres vistas:
+
+- **Simular**: elegir un agente, iniciar o reiniciar una temporada, avanzar un dia o
+  ejecutar la temporada completa. Muestra clima, fase, humedad, salud, crecimiento,
+  agua, accion, recompensa y condicion terminal. El tamano del cultivo refleja el
+  crecimiento acumulado. Exporta la traza diaria en CSV.
+- **Entrenar**: configurar algoritmo e hiperparametros, iniciar el entrenamiento sin
+  animacion y consultar su progreso. La tabla Q resultante se guarda en `data/`.
+- **Comparar**: cargar tablas Q entrenadas y evaluar los cinco agentes sobre el
+  conjunto de validacion o el de prueba final, sin volver a entrenar. Exporta en CSV.
+
+## Reportes generados
+
+| Archivo | Contenido |
+|---|---|
+| `reports/entrenamiento_*.csv` | Una fila por episodio: algoritmo, configuracion, semilla, dias, recompensa, crecimiento, salud, agua y supervivencia |
+| `reports/experimentos_validacion.csv` | Las seis configuraciones evaluadas en validacion |
+| `reports/evaluacion_comparativa.csv` | Metricas promedio de los cinco agentes en la prueba final |
+| `reports/evaluacion_por_temporada.csv` | Resultado de cada una de las 100 temporadas de prueba |
+| `reports/trazabilidad_diaria.csv` | Dia, estado, clima, accion, valores actualizados, recompensa y termino del episodio |
+| `reports/grafica_*.png` | Curvas de aprendizaje, comparativo de agentes, compromiso agua/crecimiento y dispersion |
+
 ## Estructura
 
 ```
