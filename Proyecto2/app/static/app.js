@@ -33,6 +33,12 @@ async function cargarCatalogo() {
     .map((a) => `<option value="${a.clave}">${a.nombre}</option>`).join("");
   if (todos.some((a) => a.clave === seleccionado)) $("sim-agente").value = seleccionado;
 
+  const qElegido = $("q-agente").value;
+  $("q-agente").innerHTML = catalogo.tablas.length
+    ? catalogo.tablas.map((a) => `<option value="${a.nombre}">${a.nombre}</option>`).join("")
+    : `<option value="">(todavia no hay tablas entrenadas)</option>`;
+  if (catalogo.tablas.some((a) => a.nombre === qElegido)) $("q-agente").value = qElegido;
+
   const marcados = new Set([...document.querySelectorAll("#cmp-agentes input:checked")]
     .map((i) => i.value));
   const porDefecto = marcados.size === 0;
@@ -106,13 +112,17 @@ function dibujarIndicadores(e) {
 }
 
 function dibujarTraza(filas) {
-  $("tabla-traza").tBodies[0].innerHTML = filas.slice().reverse().map((f) =>
+  $("tabla-traza").tBodies[0].innerHTML = filas.map((f) =>
     `<tr class="${f.terminado ? "terminal" : ""}">
       <td>${f.dia}</td><td>${f.clima}</td><td>${f.estado}</td>
       <td>${f.nombre_accion} (${f.riego_mm} mm)</td>
       <td>${f.humedad}</td><td>${f.salud}</td><td>${f.crecimiento}</td>
       <td>${f.agua}</td><td>${f.recompensa}</td><td>${f.acumulada}</td>
     </tr>`).join("");
+  $("traza-contador").textContent = filas.length
+    ? `(dia 1 al ${filas.length} de 90)` : "";
+  const envoltura = $("traza-envoltura");
+  envoltura.scrollTop = envoltura.scrollHeight;   // deja a la vista el dia actual
 }
 
 function pintar(e) {
@@ -174,13 +184,73 @@ async function seguirProgreso() {
   } else if (p.estado === "terminado") {
     $("ent-texto").textContent = `${p.mensaje}. ${p.total} episodios completados.`;
     cargarCatalogo();
+cargarReportes();
+    cargarReportes();
   } else if (p.estado === "error") {
     $("ent-texto").textContent = "Error: " + p.mensaje;
   }
 }
 
+// --- tabla Q ---
+let tablaQ = null;
+
+function dibujarTablaQ() {
+  if (!tablaQ) return;
+  const soloVisitados = $("q-solo-visitados").checked;
+  const filas = soloVisitados ? tablaQ.filas.filter((f) => f.visitado) : tablaQ.filas;
+  $("tabla-q").tBodies[0].innerHTML = filas.map((f) => {
+    const celdas = f.q.map((v, i) =>
+      `<td class="${f.visitado && i === f.mejor ? "mejor-q" : ""}">${v.toFixed(2)}</td>`).join("");
+    const mejor = f.visitado ? tablaQ.acciones_nombres[f.mejor] : "sin visitar";
+    return `<tr class="${f.visitado ? "" : "sin-visitar"}">
+      <td>${f.tupla}</td><td>${f.fase}</td><td>${f.humedad}</td>
+      <td>${f.clima}</td><td>${f.salud}</td>${celdas}
+      <td class="${f.visitado ? "accion-mejor" : ""}">${mejor}</td></tr>`;
+  }).join("");
+  const cfg = tablaQ.configuracion;
+  $("q-resumen").textContent =
+    `${tablaQ.nombre}: ${cfg.algoritmo}, alfa=${cfg.alfa}, gamma=${cfg.gamma}, ` +
+    `${cfg.episodios} episodios. ${tablaQ.visitados} de ${tablaQ.estados} estados visitados ` +
+    `(${tablaQ.estados * tablaQ.acciones} valores Q). Mostrando ${filas.length} filas.`;
+  $("q-envoltura").classList.remove("oculto");
+}
+
+$("btn-ver-q").addEventListener("click", async () => {
+  const nombre = $("q-agente").value;
+  if (!nombre) return mostrarError(new Error("no hay tablas entrenadas todavia"));
+  $("btn-ver-q").disabled = true;
+  try {
+    tablaQ = await pedir(`/api/tabla-q/${encodeURIComponent(nombre)}`);
+    dibujarTablaQ();
+  } catch (e) { mostrarError(e); }
+  $("btn-ver-q").disabled = false;
+});
+
+$("q-solo-visitados").addEventListener("change", dibujarTablaQ);
+
+// --- reportes ---
+async function cargarReportes() {
+  const r = await pedir("/api/reportes");
+  $("tabla-reportes").tBodies[0].innerHTML = r.archivos.length
+    ? r.archivos.map((a) =>
+        `<tr><td>${a.nombre}</td><td>${a.tipo}</td>
+         <td>${a.filas === undefined ? "-" : a.filas}</td><td>${a.kb} KB</td>
+         <td><a class="descargar" href="/api/reportes/${encodeURIComponent(a.nombre)}">Descargar</a></td></tr>`).join("")
+    : `<tr><td colspan="5">Todavia no hay reportes. Se generan al entrenar o al correr los experimentos.</td></tr>`;
+}
+
+$("btn-refrescar-reportes").addEventListener("click", () => cargarReportes().catch(mostrarError));
+
 // --- comparacion ---
 let filasComparacion = [];
+
+function alternarRangoPersonalizado() {
+  const personalizado = $("cmp-conjunto").value === "personalizado";
+  $("cmp-campo-semilla").classList.toggle("oculto", !personalizado);
+  $("cmp-campo-cantidad").classList.toggle("oculto", !personalizado);
+}
+$("cmp-conjunto").addEventListener("change", alternarRangoPersonalizado);
+alternarRangoPersonalizado();
 
 $("btn-comparar").addEventListener("click", async () => {
   const agentes = [...document.querySelectorAll("#cmp-agentes input:checked")].map((i) => i.value);
@@ -188,7 +258,15 @@ $("btn-comparar").addEventListener("click", async () => {
   $("btn-comparar").disabled = true;
   $("btn-comparar").textContent = "Evaluando...";
   try {
-    const r = await pedir("/api/comparar", { conjunto: $("cmp-conjunto").value, agentes });
+    const cuerpo = { conjunto: $("cmp-conjunto").value, agentes };
+    if (cuerpo.conjunto === "personalizado") {
+      cuerpo.semilla_inicial = Number($("cmp-semilla").value);
+      cuerpo.temporadas = Number($("cmp-cantidad").value);
+    }
+    const r = await pedir("/api/comparar", cuerpo);
+    const ultima = r.semilla_inicial + r.temporadas - 1;
+    $("cmp-resumen").textContent =
+      `${r.temporadas} temporadas, semillas ${r.semilla_inicial} a ${ultima}.`;
     filasComparacion = r.filas;
     $("tabla-comparacion").tBodies[0].innerHTML = r.filas.map((f) =>
       `<tr><td>${f.agente}</td><td>${f.recompensa}</td><td>${f.crecimiento}</td>
@@ -215,3 +293,4 @@ $("btn-exportar-cmp").addEventListener("click", async () => {
 });
 
 cargarCatalogo();
+cargarReportes();

@@ -2,25 +2,32 @@
 
 import csv
 import io
+import pathlib
 import threading
 
 from flask import Flask, jsonify, render_template, request, send_file
 
 from core.agents import ALGORITMOS, Aleatorio, RiegoFijo, RiegoUmbral
-from core.env import CLIMAS, CRECIMIENTO_MAXIMO, DIAS_TEMPORADA, Entorno, NOMBRES_ACCION
+from core.env import (
+    CLIMAS, CRECIMIENTO_MAXIMO, DIAS_TEMPORADA, Entorno, NOMBRES_ACCION,
+)
 from core.persistence import (
     DIR_REPORTES, agentes_guardados, cargar_agente, escribir_csv, guardar_agente,
 )
 from core.protocol import (
     SEMILLAS_PRUEBA, SEMILLAS_VALIDACION, evaluar, modo_evaluacion, promedios,
 )
-from core.state import discretizar
+from core.state import (
+    N_ACCIONES, N_ESTADOS, NOMBRES_FASE, NOMBRES_H_NIVEL, NOMBRES_S_NIVEL,
+    desde_indice, discretizar,
+)
 from experiments.train import entrenar
 
 app = Flask(__name__)
 
 BASELINES = {"aleatorio": Aleatorio, "fijo": RiegoFijo, "umbral": RiegoUmbral}
 CONJUNTOS = {"validacion": SEMILLAS_VALIDACION, "prueba": SEMILLAS_PRUEBA}
+MAX_TEMPORADAS_PERSONALIZADAS = 500
 
 
 class Entrenamiento:
@@ -117,7 +124,7 @@ def estado_simulacion():
         "terminado": e.terminado,
         "sobrevivio": e.sobrevivio,
         "condicion": condicion,
-        "traza": s.traza[-12:],
+        "traza": s.traza,
     }
 
 
@@ -251,7 +258,19 @@ def api_temporada():
 @app.post("/api/comparar")
 def api_comparar():
     d = request.get_json(force=True)
-    semillas = CONJUNTOS.get(d.get("conjunto"), SEMILLAS_PRUEBA)
+    conjunto = d.get("conjunto", "prueba")
+    if conjunto == "personalizado":
+        try:
+            inicio = int(d.get("semilla_inicial", 300000))
+            cantidad = int(d.get("temporadas", 100))
+        except (TypeError, ValueError):
+            return jsonify({"error": "semilla inicial o cantidad invalidas"}), 400
+        if inicio < 0 or not 1 <= cantidad <= MAX_TEMPORADAS_PERSONALIZADAS:
+            return jsonify({"error": "la cantidad debe estar entre 1 y "
+                                     f"{MAX_TEMPORADAS_PERSONALIZADAS}"}), 400
+        semillas = list(range(inicio, inicio + cantidad))
+    else:
+        semillas = CONJUNTOS.get(conjunto, SEMILLAS_PRUEBA)
     claves = d.get("agentes") or []
     filas = []
     for clave in claves:
@@ -269,8 +288,74 @@ def api_comparar():
             "supervivencia_pct": round(p["supervivencia_pct"], 2),
             "dias_optimos": round(p["dias_optimos"], 2),
         })
-    return jsonify({"conjunto": d.get("conjunto", "prueba"),
-                    "temporadas": len(semillas), "filas": filas})
+    return jsonify({"conjunto": conjunto, "temporadas": len(semillas),
+                    "semilla_inicial": semillas[0], "filas": filas})
+
+
+RANGOS_H = ("0-29", "30-44", "45-75", "76-85", "86-100")
+RANGOS_S = ("1-24", "25-49", "50-69", "70-100")
+RANGOS_FASE = ("dias 1-30", "dias 31-60", "dias 61-90")
+
+
+@app.get("/api/tabla-q/<nombre>")
+def api_tabla_q(nombre):
+    """Tabla Q completa con el estado decodificado, para inspeccionarla."""
+    try:
+        agente, cfg = cargar_agente(pathlib.Path(nombre).name)
+    except (FileNotFoundError, KeyError, ValueError):
+        return jsonify({"error": "tabla no encontrada"}), 404
+
+    filas = []
+    for idx in range(N_ESTADOS):
+        f, hn, c, sn = desde_indice(idx)
+        valores = [round(float(v), 3) for v in agente.Q[idx]]
+        visitado = any(v != 0.0 for v in valores)
+        mejor = max(range(N_ACCIONES), key=lambda a: (agente.Q[idx][a], -a))
+        filas.append({
+            "indice": idx,
+            "fase": f"{NOMBRES_FASE[f]} ({RANGOS_FASE[f]})",
+            "humedad": f"{NOMBRES_H_NIVEL[hn]} ({RANGOS_H[hn]})",
+            "clima": CLIMAS[c][0],
+            "salud": f"{NOMBRES_S_NIVEL[sn]} ({RANGOS_S[sn]})",
+            "tupla": f"({f}, {hn}, {c}, {sn})",
+            "q": valores,
+            "mejor": mejor if visitado else None,
+            "visitado": visitado,
+        })
+    visitados = sum(1 for f in filas if f["visitado"])
+    return jsonify({
+        "nombre": nombre, "configuracion": cfg,
+        "estados": N_ESTADOS, "acciones": N_ACCIONES,
+        "visitados": visitados, "filas": filas,
+        "acciones_nombres": [f"{n} ({5 * i} mm)" for i, n in enumerate(NOMBRES_ACCION)],
+    })
+
+
+def _reportes_disponibles():
+    DIR_REPORTES.mkdir(parents=True, exist_ok=True)
+    return sorted(p for p in DIR_REPORTES.glob("*") if p.is_file())
+
+
+@app.get("/api/reportes")
+def api_reportes():
+    archivos = []
+    for ruta in _reportes_disponibles():
+        entrada = {"nombre": ruta.name,
+                   "kb": max(0.1, round(ruta.stat().st_size / 1024, 1)),
+                   "tipo": ruta.suffix.lstrip(".").upper()}
+        if ruta.suffix == ".csv":
+            with ruta.open(encoding="utf-8") as f:
+                entrada["filas"] = max(0, sum(1 for _ in f) - 1)
+        archivos.append(entrada)
+    return jsonify({"archivos": archivos})
+
+
+@app.get("/api/reportes/<nombre>")
+def api_descargar_reporte(nombre):
+    seguro = pathlib.Path(nombre).name
+    if seguro not in {r.name for r in _reportes_disponibles()}:
+        return jsonify({"error": "reporte no encontrado"}), 404
+    return send_file(DIR_REPORTES / seguro, as_attachment=True, download_name=seguro)
 
 
 def _csv(filas, nombre):

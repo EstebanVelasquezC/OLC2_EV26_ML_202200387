@@ -49,3 +49,12 @@ def indice(estado):
 
 def indice_de_observacion(observacion):
     return indice(discretizar(observacion))
+
+
+def desde_indice(idx):
+    """Inversa de indice(): 0..239 -> (F, H_nivel, C, S_nivel)."""
+    sn = idx % N_SALUD
+    resto = idx // N_SALUD
+    c = resto % N_CLIMA
+    resto //= N_CLIMA
+    return (resto // N_HUMEDAD, resto % N_HUMEDAD, c, sn)

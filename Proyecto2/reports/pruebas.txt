@@ -1,5 +1,114 @@
-................................................................................
+﻿python : test_paso_terminal_sin_valor_futuro (test_agents.ActualizacionQLearning.test_paso_terminal_sin_valor_futuro)
+En línea: 1 Carácter: 1
++ python -m unittest discover -s tests -v 2>&1 | Out-File -Encoding utf ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (test_paso_termi...n_valor_futuro):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+r = -40 (R diaria -10 + B -30), Q = 2 -> -2.2 ... ok
+test_usa_el_maximo_siguiente (test_agents.ActualizacionQLearning.test_usa_el_maximo_siguiente) ... ok
+test_arrastra_la_accion_al_siguiente_paso (test_agents.ActualizacionSarsa.test_arrastra_la_accion_al_siguiente_paso) ... ok
+test_paso_terminal_sin_valor_futuro (test_agents.ActualizacionSarsa.test_paso_terminal_sin_valor_futuro) ... ok
+test_terminal_limpia_la_accion_arrastrada (test_agents.ActualizacionSarsa.test_terminal_limpia_la_accion_arrastrada) ... ok
+test_usa_la_accion_seleccionada (test_agents.ActualizacionSarsa.test_usa_la_accion_seleccionada) ... ok
+test_la_recompensa_mejora_con_el_entrenamiento (test_agents.Aprendizaje.test_la_recompensa_mejora_con_el_entrenamiento) ... ok
+test_aleatorio_cubre_las_cuatro_acciones (test_agents.Baselines.test_aleatorio_cubre_las_cuatro_acciones) ... ok
+test_aleatorio_usa_semilla_desplazada (test_agents.Baselines.test_aleatorio_usa_semilla_desplazada) ... ok
+test_riego_fijo_siempre_5mm (test_agents.Baselines.test_riego_fijo_siempre_5mm) ... ok
+test_umbral_usa_humedad_exacta (test_agents.Baselines.test_umbral_usa_humedad_exacta) ... ok
+test_el_clima_no_depende_del_agente (test_agents.GeneradoresIndependientes.test_el_clima_no_depende_del_agente) ... ok
+test_entrenamiento_reproducible (test_agents.GeneradoresIndependientes.test_entrenamiento_reproducible) ... ok
+test_evaluacion_no_modifica_la_tabla (test_agents.GeneradoresIndependientes.test_evaluacion_no_modifica_la_tabla) ... ok
+test_decaimiento_de_epsilon (test_agents.PoliticaEpsilonGreedy.test_decaimiento_de_epsilon) ... ok
+test_evaluacion_no_explora (test_agents.PoliticaEpsilonGreedy.test_evaluacion_no_explora) ... ok
+test_evaluacion_rompe_empates_por_menor_codigo (test_agents.PoliticaEpsilonGreedy.test_evaluacion_rompe_empates_por_menor_codigo) ... ok
+test_explotacion_elige_el_maximo (test_agents.PoliticaEpsilonGreedy.test_explotacion_elige_el_maximo) ... ok
+test_tabla_inicia_en_cero (test_agents.PoliticaEpsilonGreedy.test_tabla_inicia_en_cero) ... ok
+test_evaluar_es_deterministico_sin_activar_modo (test_agents.ProtocoloDeEvaluacion.test_evaluar_es_deterministico_sin_activar_modo) ... ok
+test_evaluar_funciona_con_baselines (test_agents.ProtocoloDeEvaluacion.test_evaluar_funciona_con_baselines) ... ok
+test_evaluar_no_altera_la_tabla (test_agents.ProtocoloDeEvaluacion.test_evaluar_no_altera_la_tabla) ... ok
+test_evaluar_restaura_el_modo_previo (test_agents.ProtocoloDeEvaluacion.test_evaluar_restaura_el_modo_previo) ... ok
+test_compara_los_cinco_agentes (test_app.Comparacion.test_compara_los_cinco_agentes) ... ok
+test_exportar_comparacion_devuelve_csv (test_app.Comparacion.test_exportar_comparacion_devuelve_csv) ... ok
+test_la_comparacion_no_modifica_la_tabla_q (test_app.Comparacion.test_la_comparacion_no_modifica_la_tabla_q) ... ok
+test_rango_personalizado (test_app.Comparacion.test_rango_personalizado)
+El enunciado permite evaluar con temporadas adicionales. ... ok
+test_rango_personalizado_rechaza_cantidades_invalidas (test_app.Comparacion.test_rango_personalizado_rechaza_cantidades_invalidas) ... ok
+test_rango_personalizado_rechaza_valores_no_numericos (test_app.Comparacion.test_rango_personalizado_rechaza_valores_no_numericos) ... ok
+test_algoritmo_desconocido_es_error (test_app.Entrenamiento.test_algoritmo_desconocido_es_error) ... ok
+test_entrena_y_guarda_la_tabla (test_app.Entrenamiento.test_entrena_y_guarda_la_tabla) ... ok
+test_entrenar_escribe_el_reporte_por_episodio (test_app.Entrenamiento.test_entrenar_escribe_el_reporte_por_episodio)
+El reporte de entrenamiento es obligatorio tambien desde la interfaz. ... ok
+test_hiperparametros_invalidos_son_error (test_app.Entrenamiento.test_hiperparametros_invalidos_son_error) ... ok
+test_rechaza_demasiados_episodios (test_app.Entrenamiento.test_rechaza_demasiados_episodios) ... ok
+test_catalogo_lista_los_tres_baselines (test_app.Paginas.test_catalogo_lista_los_tres_baselines) ... ok
+test_la_pagina_carga (test_app.Paginas.test_la_pagina_carga) ... ok
+test_reproduce_la_prueba_final (test_app.RegresionDeResultados.test_reproduce_la_prueba_final) ... ok
+test_descarga_un_reporte (test_app.Reportes.test_descarga_un_reporte) ... ok
+test_lista_los_reportes_con_filas_y_tamano (test_app.Reportes.test_lista_los_reportes_con_filas_y_tamano) ... ok
+test_no_permite_salir_del_directorio (test_app.Reportes.test_no_permite_salir_del_directorio) ... ok
+test_reporte_inexistente_es_404 (test_app.Reportes.test_reporte_inexistente_es_404) ... ok
+test_agente_inexistente_es_error (test_app.Simulacion.test_agente_inexistente_es_error) ... ok
+test_el_agente_aleatorio_muere_y_lo_reporta (test_app.Simulacion.test_el_agente_aleatorio_muere_y_lo_reporta) ... ok
+test_el_estado_muestra_todo_lo_que_pide_el_enunciado (test_app.Simulacion.test_el_estado_muestra_todo_lo_que_pide_el_enunciado) ... ok
+test_exportar_traza_devuelve_csv (test_app.Simulacion.test_exportar_traza_devuelve_csv) ... ok
+test_iniciar_devuelve_el_estado_inicial (test_app.Simulacion.test_iniciar_devuelve_el_estado_inicial) ... ok
+test_la_tabla_q_cargada_reproduce_la_evaluacion (test_app.Simulacion.test_la_tabla_q_cargada_reproduce_la_evaluacion) ... ok
+test_la_traza_llega_completa_y_en_orden (test_app.Simulacion.test_la_traza_llega_completa_y_en_orden)
+La interfaz debe poder mostrar del dia 1 al 90, no solo los ultimos. ... ok
+test_no_avanza_despues_de_terminar (test_app.Simulacion.test_no_avanza_despues_de_terminar) ... ok
+test_paso_sin_temporada_es_error (test_app.Simulacion.test_paso_sin_temporada_es_error) ... ok
+test_reiniciar_repite_la_misma_temporada (test_app.Simulacion.test_reiniciar_repite_la_misma_temporada) ... ok
+test_temporada_completa_termina (test_app.Simulacion.test_temporada_completa_termina) ... ok
+test_un_paso_avanza_un_dia (test_app.Simulacion.test_un_paso_avanza_un_dia) ... ok
+test_devuelve_los_240_estados_decodificados (test_app.TablaQ.test_devuelve_los_240_estados_decodificados) ... ok
+test_el_estado_decodificado_corresponde_al_indice (test_app.TablaQ.test_el_estado_decodificado_corresponde_al_indice) ... ok
+test_la_mejor_accion_desempata_por_menor_codigo (test_app.TablaQ.test_la_mejor_accion_desempata_por_menor_codigo) ... ok
+test_marca_los_estados_sin_visitar (test_app.TablaQ.test_marca_los_estados_sin_visitar) ... ok
+test_no_permite_salir_del_directorio (test_app.TablaQ.test_no_permite_salir_del_directorio) ... ok
+test_tabla_inexistente_es_404 (test_app.TablaQ.test_tabla_inexistente_es_404) ... ok
+test_muerte_aplica_bono_negativo (test_env.CondicionesTerminales.test_muerte_aplica_bono_negativo)
+Seccion C.1: R diaria = -10, B = -30, R del paso = -40. ... ok
+test_muerte_en_dia_90_no_da_bono (test_env.CondicionesTerminales.test_muerte_en_dia_90_no_da_bono) ... ok
+test_no_existe_dia_91 (test_env.CondicionesTerminales.test_no_existe_dia_91) ... ok
+test_supervivencia_dia_90 (test_env.CondicionesTerminales.test_supervivencia_dia_90)
+Seccion C.1: G final = 150 -> B = 95, R del paso = 100. ... ok
+test_temporada_completa_tiene_90_pasos (test_env.CondicionesTerminales.test_temporada_completa_tiene_90_pasos) ... ok
+test_el_indice_es_reversible (test_env.Discretizacion.test_el_indice_es_reversible) ... ok
+test_estado_dia_1 (test_env.Discretizacion.test_estado_dia_1) ... ok
+test_estado_siguiente (test_env.Discretizacion.test_estado_siguiente) ... ok
+test_indice_del_primer_estado (test_env.Discretizacion.test_indice_del_primer_estado) ... ok
+test_valores_internos_distintos_mismo_nivel (test_env.Discretizacion.test_valores_internos_distintos_mismo_nivel) ... ok
+test_un_paso (test_env.EjemploInterfaz.test_un_paso) ... ok
+test_episodio_continua (test_env.EjemploTresDias.test_episodio_continua) ... ok
+test_recompensas_diarias (test_env.EjemploTresDias.test_recompensas_diarias) ... ok
+test_tabla_de_calculos (test_env.EjemploTresDias.test_tabla_de_calculos) ... ok
+test_humedad_no_baja_de_0 (test_env.ReglasDeBorde.test_humedad_no_baja_de_0) ... ok
+test_humedad_no_pasa_de_100 (test_env.ReglasDeBorde.test_humedad_no_pasa_de_100) ... ok
+test_salud_no_pasa_de_100 (test_env.ReglasDeBorde.test_salud_no_pasa_de_100) ... ok
+test_salud_tope_no_da_recompensa (test_env.ReglasDeBorde.test_salud_tope_no_da_recompensa)
+Si S ya era 100 y sigue en 100, R_S = 0 aunque la regla indique +3. ... ok
+test_distribucion_aproximada (test_env.Reproducibilidad.test_distribucion_aproximada) ... ok
+test_longitud_y_codigos (test_env.Reproducibilidad.test_longitud_y_codigos) ... ok
+test_misma_semilla_misma_secuencia (test_env.Reproducibilidad.test_misma_semilla_misma_secuencia) ... ok
+test_reinicio_restaura_estado_inicial (test_env.Reproducibilidad.test_reinicio_restaura_estado_inicial) ... ok
+test_semillas_distintas_difieren (test_env.Reproducibilidad.test_semillas_distintas_difieren) ... ok
+test_clip (test_env.TablasDelEnunciado.test_clip) ... ok
+test_fase_por_dia (test_env.TablasDelEnunciado.test_fase_por_dia) ... ok
+test_fronteras_banda_humedad (test_env.TablasDelEnunciado.test_fronteras_banda_humedad) ... ok
+test_fronteras_nivel_humedad (test_env.TablasDelEnunciado.test_fronteras_nivel_humedad) ... ok
+test_fronteras_nivel_salud (test_env.TablasDelEnunciado.test_fronteras_nivel_salud) ... ok
+test_prioridades_crecimiento (test_env.TablasDelEnunciado.test_prioridades_crecimiento) ... ok
+test_riego_por_accion (test_env.TablasDelEnunciado.test_riego_por_accion) ... ok
+test_el_agente_cargado_llega_listo_para_evaluar (test_persistence.GuardarYCargar.test_el_agente_cargado_llega_listo_para_evaluar) ... ok
+test_el_agente_cargado_reproduce_la_evaluacion (test_persistence.GuardarYCargar.test_el_agente_cargado_reproduce_la_evaluacion) ... ok
+test_esquema_de_estados_completo (test_persistence.GuardarYCargar.test_esquema_de_estados_completo) ... ok
+test_la_tabla_sobrevive_el_viaje (test_persistence.GuardarYCargar.test_la_tabla_sobrevive_el_viaje) ... ok
+test_el_csv_registra_el_epsilon_usado_en_cada_episodio (test_persistence.LimiteDeSemillas.test_el_csv_registra_el_epsilon_usado_en_cada_episodio) ... ok
+test_la_semilla_es_el_indice_del_episodio (test_persistence.LimiteDeSemillas.test_la_semilla_es_el_indice_del_episodio) ... ok
+test_rechaza_episodios_que_chocan_con_validacion (test_persistence.LimiteDeSemillas.test_rechaza_episodios_que_chocan_con_validacion) ... ok
+
 ----------------------------------------------------------------------
-Ran 80 tests in 2.438s
+Ran 96 tests in 2.274s
 
 OK

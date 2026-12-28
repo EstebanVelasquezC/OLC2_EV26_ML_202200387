@@ -12,7 +12,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import server
 from core import persistence
+from core.agents import QLearning, Sarsa
 from core.env import DIAS_TEMPORADA
+from experiments.train import entrenar
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+HAY_TABLAS_ENTRENADAS = (RAIZ / "data" / "qlearning_c1.npz").exists()
 
 
 class ClienteBase(unittest.TestCase):
@@ -26,7 +31,31 @@ class ClienteBase(unittest.TestCase):
         server.simulacion.__init__()
 
 
-class Paginas(ClienteBase):
+class ConTablasPropias(ClienteBase):
+    """Entrena tablas pequenas en un directorio temporal.
+
+    Las pruebas no deben depender de que ya se haya ejecutado la experimentacion:
+    un repositorio recien clonado no tiene nada en data/.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._dir_real = persistence.DIR_DATOS
+        cls._temporal = tempfile.mkdtemp()
+        persistence.DIR_DATOS = pathlib.Path(cls._temporal)
+        for nombre, clase in (("qlearning_c1", QLearning), ("sarsa_c1", Sarsa)):
+            agente = clase(semilla=0)
+            entrenar(agente, 150, etiqueta=nombre)
+            persistence.guardar_agente(agente, nombre, extra={"episodios": 150})
+
+    @classmethod
+    def tearDownClass(cls):
+        persistence.DIR_DATOS = cls._dir_real
+        shutil.rmtree(cls._temporal, ignore_errors=True)
+
+
+class Paginas(ConTablasPropias):
 
     def test_la_pagina_carga(self):
         r = self.cliente.get("/")
@@ -39,7 +68,7 @@ class Paginas(ClienteBase):
         self.assertIn("tabla:qlearning_c1", [t["clave"] for t in d["tablas"]])
 
 
-class Simulacion(ClienteBase):
+class Simulacion(ConTablasPropias):
 
     def _iniciar(self, agente="baseline:umbral", semilla=200000):
         return self.cliente.post("/api/simulacion/iniciar",
@@ -65,6 +94,15 @@ class Simulacion(ClienteBase):
         d = self.cliente.post("/api/simulacion/paso", json={}).get_json()
         self.assertEqual(d["dia"], 2)
         self.assertEqual(len(d["traza"]), 1)
+
+    def test_la_traza_llega_completa_y_en_orden(self):
+        """La interfaz debe poder mostrar del dia 1 al 90, no solo los ultimos."""
+        self._iniciar()
+        d = self.cliente.post("/api/simulacion/temporada", json={}).get_json()
+        self.assertEqual(len(d["traza"]), DIAS_TEMPORADA)
+        self.assertEqual([f["dia"] for f in d["traza"]],
+                         list(range(1, DIAS_TEMPORADA + 1)))
+        self.assertEqual(d["traza"][-1]["terminado"], 1)
 
     def test_temporada_completa_termina(self):
         self._iniciar()
@@ -119,7 +157,7 @@ class Simulacion(ClienteBase):
         self.assertEqual(len(r.data.decode().strip().splitlines()), DIAS_TEMPORADA + 1)
 
 
-class Comparacion(ClienteBase):
+class Comparacion(ConTablasPropias):
 
     def test_compara_los_cinco_agentes(self):
         claves = ["baseline:aleatorio", "baseline:fijo", "baseline:umbral",
@@ -129,8 +167,8 @@ class Comparacion(ClienteBase):
         self.assertEqual(len(d["filas"]), 5)
         self.assertEqual(d["temporadas"], 100)
         por_nombre = {f["agente"]: f for f in d["filas"]}
-        self.assertAlmostEqual(por_nombre["Q-Learning (qlearning_c1)"]["recompensa"], 472.29, places=2)
         self.assertEqual(por_nombre["Riego por umbral"]["supervivencia_pct"], 100.0)
+        self.assertEqual(por_nombre["Aleatorio"]["supervivencia_pct"], 0.0)
 
     def test_la_comparacion_no_modifica_la_tabla_q(self):
         from core.persistence import cargar_agente
@@ -141,11 +179,126 @@ class Comparacion(ClienteBase):
         despues, _ = cargar_agente("qlearning_c1")
         self.assertTrue((copia == despues.Q).all())
 
+    def test_rango_personalizado(self):
+        """El enunciado permite evaluar con temporadas adicionales."""
+        d = self.cliente.post("/api/comparar", json={
+            "conjunto": "personalizado", "semilla_inicial": 555000,
+            "temporadas": 25, "agentes": ["baseline:umbral"]}).get_json()
+        self.assertEqual(d["temporadas"], 25)
+        self.assertEqual(d["semilla_inicial"], 555000)
+        self.assertEqual(len(d["filas"]), 1)
+
+    def test_rango_personalizado_rechaza_cantidades_invalidas(self):
+        for cantidad in (0, -5, 501):
+            r = self.cliente.post("/api/comparar", json={
+                "conjunto": "personalizado", "semilla_inicial": 1,
+                "temporadas": cantidad, "agentes": ["baseline:umbral"]})
+            self.assertEqual(r.status_code, 400, f"cantidad={cantidad}")
+
+    def test_rango_personalizado_rechaza_valores_no_numericos(self):
+        r = self.cliente.post("/api/comparar", json={
+            "conjunto": "personalizado", "semilla_inicial": "x",
+            "temporadas": 10, "agentes": ["baseline:umbral"]})
+        self.assertEqual(r.status_code, 400)
+
     def test_exportar_comparacion_devuelve_csv(self):
         filas = [{"agente": "X", "recompensa": 1.0}]
         r = self.cliente.post("/api/exportar/comparacion", json={"filas": filas})
         self.assertEqual(r.status_code, 200)
         self.assertIn("agente,recompensa", r.data.decode())
+
+
+class TablaQ(ConTablasPropias):
+
+    def test_devuelve_los_240_estados_decodificados(self):
+        d = self.cliente.get("/api/tabla-q/qlearning_c1").get_json()
+        self.assertEqual(d["estados"], 240)
+        self.assertEqual(d["acciones"], 4)
+        self.assertEqual(len(d["filas"]), 240)
+        self.assertEqual(len(d["acciones_nombres"]), 4)
+
+    def test_el_estado_decodificado_corresponde_al_indice(self):
+        from core.state import desde_indice
+        filas = self.cliente.get("/api/tabla-q/qlearning_c1").get_json()["filas"]
+        for fila in (filas[0], filas[35], filas[239]):
+            f, hn, c, sn = desde_indice(fila["indice"])
+            self.assertEqual(fila["tupla"], f"({f}, {hn}, {c}, {sn})")
+            self.assertEqual(len(fila["q"]), 4)
+
+    def test_marca_los_estados_sin_visitar(self):
+        filas = self.cliente.get("/api/tabla-q/qlearning_c1").get_json()["filas"]
+        for fila in filas:
+            if not fila["visitado"]:
+                self.assertEqual(fila["q"], [0.0, 0.0, 0.0, 0.0])
+                self.assertIsNone(fila["mejor"])
+
+    def test_la_mejor_accion_desempata_por_menor_codigo(self):
+        filas = self.cliente.get("/api/tabla-q/qlearning_c1").get_json()["filas"]
+        for fila in filas:
+            if fila["visitado"]:
+                maximo = max(fila["q"])
+                self.assertEqual(fila["mejor"], fila["q"].index(maximo))
+
+    def test_tabla_inexistente_es_404(self):
+        self.assertEqual(self.cliente.get("/api/tabla-q/no_existe").status_code, 404)
+
+    def test_no_permite_salir_del_directorio(self):
+        r = self.cliente.get("/api/tabla-q/..%2F..%2Fetc%2Fpasswd")
+        self.assertIn(r.status_code, (404, 308))
+
+
+class Reportes(ClienteBase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._real = server.DIR_REPORTES
+        cls._temporal = tempfile.mkdtemp()
+        server.DIR_REPORTES = pathlib.Path(cls._temporal)
+        (server.DIR_REPORTES / "demo.csv").write_text(
+            "a,b\n1,2\n3,4\n", encoding="utf-8")
+
+    @classmethod
+    def tearDownClass(cls):
+        server.DIR_REPORTES = cls._real
+        shutil.rmtree(cls._temporal, ignore_errors=True)
+
+    def test_lista_los_reportes_con_filas_y_tamano(self):
+        d = self.cliente.get("/api/reportes").get_json()
+        demo = next(a for a in d["archivos"] if a["nombre"] == "demo.csv")
+        self.assertEqual(demo["filas"], 2)
+        self.assertEqual(demo["tipo"], "CSV")
+        self.assertGreater(demo["kb"], 0)
+
+    def test_descarga_un_reporte(self):
+        # send_file mantiene abierto el archivo hasta que se cierra la respuesta
+        with self.cliente.get("/api/reportes/demo.csv") as r:
+            self.assertEqual(r.status_code, 200)
+            self.assertIn("a,b", r.data.decode())
+
+    def test_reporte_inexistente_es_404(self):
+        self.assertEqual(self.cliente.get("/api/reportes/otro.csv").status_code, 404)
+
+    def test_no_permite_salir_del_directorio(self):
+        for intento in ("..%2F..%2Fetc%2Fpasswd", "....//etc//passwd"):
+            r = self.cliente.get(f"/api/reportes/{intento}")
+            self.assertIn(r.status_code, (404, 308), intento)
+
+
+@unittest.skipUnless(HAY_TABLAS_ENTRENADAS,
+                     "requiere ejecutar primero: python3 -m experiments.tune")
+class RegresionDeResultados(ClienteBase):
+    """Con las tablas entrenadas presentes, la interfaz debe dar los numeros
+    publicados en el manual tecnico."""
+
+    def test_reproduce_la_prueba_final(self):
+        claves = ["baseline:umbral", "tabla:qlearning_c1", "tabla:sarsa_c1"]
+        d = self.cliente.post("/api/comparar",
+                              json={"conjunto": "prueba", "agentes": claves}).get_json()
+        por_nombre = {f["agente"]: f["recompensa"] for f in d["filas"]}
+        self.assertAlmostEqual(por_nombre["Riego por umbral"], 378.30, places=2)
+        self.assertAlmostEqual(por_nombre["Q-Learning (qlearning_c1)"], 472.29, places=2)
+        self.assertAlmostEqual(por_nombre["SARSA (sarsa_c1)"], 456.81, places=2)
 
 
 class Entrenamiento(ClienteBase):

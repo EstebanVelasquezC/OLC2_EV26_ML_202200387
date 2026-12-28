@@ -9,7 +9,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.env import (
     Entorno, banda_humedad, clip, delta_crecimiento, fase, generar_climas, riego_mm,
 )
-from core.state import discretizar, indice, nivel_humedad, nivel_salud
+from core.state import (
+    N_ESTADOS, desde_indice, discretizar, indice, nivel_humedad, nivel_salud,
+)
 
 
 def entorno_fijo(climas, **estado):
@@ -227,6 +229,11 @@ class Discretizacion(unittest.TestCase):
 
     def test_indice_del_primer_estado(self):
         self.assertEqual(indice((0, 2, 0, 3)), 35)
+
+    def test_el_indice_es_reversible(self):
+        for i in range(N_ESTADOS):
+            self.assertEqual(indice(desde_indice(i)), i)
+        self.assertEqual(desde_indice(35), (0, 2, 0, 3))
 
 
 if __name__ == "__main__":

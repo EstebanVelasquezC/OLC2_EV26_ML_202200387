@@ -27,6 +27,9 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
+En Windows el intérprete suele llamarse `python` y no `python3`; sustituir en todos
+los comandos de este documento.
+
 ## Ejecucion de las pruebas
 
 ```bash

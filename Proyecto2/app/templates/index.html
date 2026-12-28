@@ -72,8 +72,8 @@
       </div>
     </div>
 
-    <h3>Ultimos dias</h3>
-    <div class="tabla-envoltura">
+    <h3>Detalle de la temporada <span class="contador" id="traza-contador"></span></h3>
+    <div class="tabla-envoltura alta" id="traza-envoltura">
       <table id="tabla-traza">
         <thead><tr><th>Dia</th><th>Clima</th><th>Estado</th><th>Accion</th>
           <th>Humedad</th><th>Salud</th><th>Crecim.</th><th>Agua</th>
@@ -107,6 +107,38 @@
     <div class="barra grande"><i id="barra-entrenamiento"></i></div>
     <p id="ent-texto"></p>
   </div>
+
+  <h3>Tabla Q</h3>
+  <div class="controles">
+    <label>Agente
+      <select id="q-agente"></select>
+    </label>
+    <label class="casilla">
+      <input type="checkbox" id="q-solo-visitados" checked> Mostrar solo estados visitados
+    </label>
+    <button id="btn-ver-q">Ver tabla Q</button>
+  </div>
+  <p class="nota" id="q-resumen">Los 240 estados con sus cuatro valores Q. Un estado sin
+    visitar conserva sus valores en cero y, por la regla de desempate de la evaluacion,
+    resuelve a la accion 0.</p>
+  <div id="q-envoltura" class="tabla-envoltura alta oculto">
+    <table id="tabla-q">
+      <thead><tr><th>Estado</th><th>Fase</th><th>Humedad</th><th>Clima</th><th>Salud</th>
+        <th>No regar</th><th>5 mm</th><th>10 mm</th><th>15 mm</th><th>Mejor</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <h3>Reportes generados</h3>
+  <div class="controles">
+    <button id="btn-refrescar-reportes">Actualizar lista</button>
+  </div>
+  <div class="tabla-envoltura" id="rep-envoltura">
+    <table id="tabla-reportes">
+      <thead><tr><th>Archivo</th><th>Tipo</th><th>Filas</th><th>Tamaño</th><th>Descargar</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
 </section>
 
 <section id="vista-comparar" class="vista">
@@ -115,11 +147,19 @@
       <select id="cmp-conjunto">
         <option value="prueba">Prueba final (200000-200099)</option>
         <option value="validacion">Validacion (100000-100099)</option>
+        <option value="personalizado">Rango personalizado</option>
       </select>
+    </label>
+    <label id="cmp-campo-semilla" class="oculto">Semilla inicial
+      <input id="cmp-semilla" type="number" value="300000" min="0">
+    </label>
+    <label id="cmp-campo-cantidad" class="oculto">Temporadas
+      <input id="cmp-cantidad" type="number" value="100" min="1" max="500">
     </label>
     <button id="btn-comparar" class="primario">Evaluar</button>
     <button id="btn-exportar-cmp" disabled>Exportar CSV</button>
   </div>
+  <p class="nota" id="cmp-resumen"></p>
   <p class="nota">Las tablas Q se cargan solo para evaluar: epsilon = 0, empates por menor
     codigo de accion y sin modificar la tabla. No se vuelve a entrenar.</p>
   <fieldset id="cmp-agentes" class="seleccion"><legend>Agentes</legend></fieldset>
